@@ -154,7 +154,21 @@ final class Logo: UIView {
     func set(_ url: String?, fallback: String) {
         let i = Images.get(url)
         img.image = i; text.isHidden = i != nil
-        text.text = String(fallback.prefix(5)).uppercased()
+        text.text = Logo.monogram(fallback)
+    }
+}
+
+extension Logo {
+    /// Short stand-in when there's no logo: "Slate Sports 1" → "SS1", "Nature HD" → "NHD", "BOS" → "BOS".
+    static func monogram(_ name: String) -> String {
+        let words = name.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        guard words.count > 1 else { return String(name.prefix(4)).uppercased() }
+        let m = words.prefix(4).map { w -> String in
+            if w.allSatisfy(\.isNumber) { return w }
+            if w.count <= 3 && w == w.uppercased() { return w }
+            return String(w.prefix(1))
+        }.joined()
+        return String(m.prefix(5)).uppercased()
     }
 }
 

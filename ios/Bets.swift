@@ -93,6 +93,9 @@ final class BetCard: Card {
         }
         if let g, !g.channels.isEmpty, g.live(nowMs()) {
             let w = SetupVC.small("play.fill", "Watch") { Switcher.play(g.channels[0], game: g); PlayerVC.open() }
+            w.titleLabel?.numberOfLines = 1
+            w.setContentCompressionResistancePriority(.required, for: .horizontal)
+            w.setContentHuggingPriority(.required, for: .horizontal)
             parts.append(w)
         }
         let row = hstack(parts, 10)

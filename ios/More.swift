@@ -16,6 +16,7 @@ final class MoreVC: PageVC {
         group("Watching", [
             toggle("Live picture on Tonight", "Muted, on Wi-Fi only", Prefs.previews) { Prefs.previews = $0 },
             toggle("Picture-in-picture when you leave", "Swipe home and the game keeps playing", Prefs.autoPiP) { Prefs.autoPiP = $0 },
+            toggle("Live score on Lock Screen", "And in the Dynamic Island while a game plays", Prefs.liveScore) { Prefs.liveScore = $0; Live.update() },
             toggle("Don't-miss alerts", "Suggests a close game for your picks; never switches by itself", Prefs.dontMiss) { Prefs.dontMiss = $0 },
             toggle("Cellular data saver", "Lower quality and only the stream on screen stays warm off Wi-Fi", Prefs.dataSaver) { Prefs.dataSaver = $0 },
             value("Spoiler delay", "Scores and alerts wait so they don't beat the stream", Spoilers.label) { [weak self] in Spoilers.next(); Haptic.tick(); self?.build() }])

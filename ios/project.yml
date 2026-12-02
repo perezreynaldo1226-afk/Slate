@@ -18,7 +18,7 @@ targets:
     platform: iOS
     sources:
       - path: .
-        excludes: ["project.yml", "build/**", "*.md"]
+        excludes: ["project.yml", "build/**", "*.md", "Widget/**", "*.entitlements"]
       - path: ../src/Playlist.swift
       - path: ../src/Epg.swift
       - path: ../src/Games.swift
@@ -30,3 +30,20 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
+    dependencies:
+      - target: SlateWidget
+        embed: true
+  SlateWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.1"
+    sources:
+      - path: Widget
+        excludes: ["Info.plist", "*.entitlements"]
+      - path: Shared/SlateShared.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.slate.phone.widget
+        INFOPLIST_FILE: Widget/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        SKIP_INSTALL: "YES"

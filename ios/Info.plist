@@ -35,6 +35,8 @@
 	<string>Scan the QR code that Slate on your Mac shows.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Slate looks for Slate on your Mac on this Wi-Fi.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

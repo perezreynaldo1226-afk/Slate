@@ -2,8 +2,11 @@ name: iPhone build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths: ["ios/**", "src/Playlist.swift", "src/Epg.swift", "src/Games.swift", "src/Scores.swift", "src/Library.swift", ".github/workflows/ios.yml"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   ipa:
     runs-on: macos-15
@@ -11,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        run: brew install xcodegen
+        run: brew install xcodegen ldid
       - name: Project
         working-directory: ios
         run: xcodegen generate
@@ -27,12 +30,21 @@ jobs:
         working-directory: ios
         run: |
           mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Slate.app Payload/
+          # Fake-sign with entitlements so AltStore / SideStore set up the App Group the widget shares with the app.
+          ldid -SWidget/Widget.entitlements Payload/Slate.app/PlugIns/SlateWidget.appex/SlateWidget
+          ldid -SSlate.entitlements Payload/Slate.app/Slate
           zip -qry Slate.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: Slate-ipa
           path: ios/Slate.ipa
           retention-days: 14
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ios/Slate.ipa
+          generate_release_notes: true
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -1,0 +1,40 @@
+name: iPhone build
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", "src/Playlist.swift", "src/Epg.swift", "src/Games.swift", "src/Scores.swift", "src/Library.swift", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install xcodegen
+      - name: Project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Slate.xcodeproj -scheme Slate -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build.log | grep -E "error:|warning: unre|BUILD" || true
+          test -d build/Build/Products/Release-iphoneos/Slate.app
+      - name: Package
+        working-directory: ios
+        run: |
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Slate.app Payload/
+          zip -qry Slate.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Slate-ipa
+          path: ios/Slate.ipa
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: ios/build.log

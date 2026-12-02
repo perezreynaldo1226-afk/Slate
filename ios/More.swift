@@ -1,0 +1,86 @@
+import UIKit
+
+/// Settings: playback, alerts, data, TV service, DeVig code.
+final class MoreVC: PageVC {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(build), name: DeVig.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(build), name: Library.changed, object: nil)
+    }
+    override func viewWillAppear(_ a: Bool) { super.viewWillAppear(a); build() }
+
+    @objc private func build() {
+        guard viewIfLoaded != nil else { return }
+        clear()
+        group("Watching", [
+            toggle("Live picture on Tonight", "Muted, on Wi-Fi only", Prefs.previews) { Prefs.previews = $0 },
+            toggle("Picture-in-picture when you leave", "Swipe home and the game keeps playing", Prefs.autoPiP) { Prefs.autoPiP = $0 },
+            toggle("Don't-miss alerts", "Suggests a close game for your picks; never switches by itself", Prefs.dontMiss) { Prefs.dontMiss = $0 },
+            toggle("Cellular data saver", "Lower quality and only the stream on screen stays warm off Wi-Fi", Prefs.dataSaver) { Prefs.dataSaver = $0 },
+            value("Spoiler delay", "Scores and alerts wait so they don't beat the stream", Spoilers.label) { [weak self] in Spoilers.next(); Haptic.tick(); self?.build() }])
+
+        let chans = Playlist.channels.count
+        group("TV service", [
+            value("Change TV service", chans > 0 ? "\(chans.formatted()) channels" : "Not loaded", "") { [weak self] in
+                let vc = SetupVC(); vc.fromSettings = true; self?.navigationController?.pushViewController(vc, animated: true)
+            },
+            value("Reload channels and guide", Library.status.isEmpty ? "Pulls the latest list from your provider" : Library.status, "") {
+                Library.reloadPlaylist(); Library.loadGuide(); Haptic.tick()
+            }])
+
+        group("DeVig", [
+            value(DeVig.linked ? "TV code linked" : "Link with DeVig", DeVig.linked ? (DeVig.error ?? "Bets update live") : "Shows your bets next to the games", DeVig.linked ? "Change" : "Add") { [weak self] in
+                self.map(MoreVC.askCode)
+            }])
+
+        group("Phone", [info("Battery", "Low Power Mode or a hot phone keeps only the stream on screen running."),
+                        info("Gestures", "Swipe sideways to flip picks, down to close. Double-tap the edges for ±10 s, pinch for fill / fit. Full screen: slide the left edge for brightness, right edge for volume.")])
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let foot = label("Slate \(v) for iPhone", S.font(12), S.faint); foot.textAlignment = .center
+        gap(10); stack.addArrangedSubview(foot)
+        gap(Switcher.current != nil ? 70 : 0)
+    }
+
+    static func askCode(_ vc: UIViewController) {
+        let a = UIAlertController(title: "DeVig TV code", message: "In DeVig: Settings ▸ TV code.", preferredStyle: .alert)
+        a.addTextField { $0.placeholder = "TV code"; $0.isSecureTextEntry = true; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
+        a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if DeVig.linked { a.addAction(UIAlertAction(title: "Unlink", style: .destructive) { _ in DeVig.code = "" }) }
+        a.addAction(UIAlertAction(title: "Save", style: .default) { _ in
+            let t = a.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+            if !t.isEmpty { DeVig.code = t }
+        })
+        vc.present(a, animated: true)
+    }
+
+    private func group(_ title: String, _ rows: [UIView]) {
+        gap(6); stack.addArrangedSubview(section(title))
+        let c = Card(padding: 2); c.stack.spacing = 0
+        for (i, r) in rows.enumerated() { if i > 0 { c.stack.addArrangedSubview(divider()) }; c.stack.addArrangedSubview(r) }
+        stack.addArrangedSubview(c)
+    }
+
+    private func texts(_ t: String, _ s: String) -> UIStackView { vstack([label(t, S.font(16, .semibold)), label(s, S.font(13), S.dim, lines: 0)], 2) }
+
+    private func toggle(_ t: String, _ s: String, _ on: Bool, _ f: @escaping (Bool) -> Void) -> UIView {
+        let sw = UISwitch(); sw.isOn = on; sw.onTintColor = S.green
+        sw.addAction(UIAction { [weak sw] _ in f(sw?.isOn ?? false); Haptic.tick(); Switcher.rebalance() }, for: .valueChanged)
+        sw.setContentHuggingPriority(.required, for: .horizontal)
+        let row = hstack([texts(t, s), sw], 12)
+        row.isLayoutMarginsRelativeArrangement = true; row.layoutMargins = UIEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+        return row
+    }
+
+    private func value(_ t: String, _ s: String, _ v: String, _ f: @escaping () -> Void) -> UIView {
+        let vl = label(v, S.font(15, .semibold), S.dim)
+        let chev = UIImageView(image: icon("chevron.right", 12)); chev.tintColor = S.faint
+        let b = RowButton(hstack([texts(t, s), UIView(), vl, chev], 10))
+        b.tap = f
+        return b
+    }
+
+    private func info(_ t: String, _ s: String) -> UIView {
+        let v = texts(t, s); v.isLayoutMarginsRelativeArrangement = true; v.layoutMargins = UIEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
+        return v
+    }
+}

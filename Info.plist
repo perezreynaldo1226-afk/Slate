@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>DeVig TV</string>
-<key>CFBundleDisplayName</key><string>DeVig TV</string>
+<key>CFBundleName</key><string>Slate</string>
+<key>CFBundleDisplayName</key><string>Slate</string>
 <key>CFBundleIdentifier</key><string>com.rey.devigtv.mac</string>
-<key>CFBundleExecutable</key><string>DeVigTV</string>
+<key>CFBundleIconFile</key>
+	<string>Slate</string>
+	<key>CFBundleExecutable</key><string>Slate</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSAudioCaptureUsageDescription</key><string>Smart volume listens to Slate's own sound (nothing else) to turn down loud channels and ads.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
 </dict></plist>

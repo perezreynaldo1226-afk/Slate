@@ -1,0 +1,218 @@
+import AVFoundation
+import MediaPlayer
+import Network
+import UIKit
+
+/// Your picks: up to 4 streams that all keep playing (muted) so flipping between them is instant.
+/// Only the one on screen has sound. Low Power Mode, a hot phone, or data saver on cellular keep only the one on screen running.
+final class Slot {
+    let channel: Channel
+    var game: Game?
+    let player = AVPlayer()
+    private var stallTimer: Timer?
+    private var observers: [NSObjectProtocol] = []
+    private var statusObs: NSKeyValueObservation?
+    var failed = false
+
+    init(_ c: Channel, game: Game?) {
+        channel = c; self.game = game
+        player.isMuted = true
+        player.automaticallyWaitsToMinimizeStalling = true
+        load()
+    }
+    deinit { stop() }
+
+    func load() {
+        guard let u = URL(string: channel.url) else { failed = true; return }
+        let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": Playlist.ua]])
+        let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 4
+        if Switcher.lowData { item.preferredPeakBitRate = 1_800_000 }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = [
+            NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in self?.retry() },
+            NotificationCenter.default.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { [weak self] _ in
+                self?.stallTimer?.invalidate()
+                self?.stallTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { _ in
+                    if self?.player.timeControlStatus != .playing { self?.retry() }
+                }
+            }]
+        statusObs = item.observe(\.status) { [weak self] it, _ in
+            DispatchQueue.main.async {
+                if it.status == .failed { self?.retry() }
+                if it.status == .readyToPlay { self?.failed = false; NotificationCenter.default.post(name: Switcher.changed, object: nil) }
+            }
+        }
+        player.replaceCurrentItem(with: item)
+        player.play()
+    }
+
+    private var retries = 0
+    /// Bad signal: keep the last frame up and reconnect quietly.
+    func retry() {
+        retries += 1
+        if retries > 6 { failed = true; NotificationCenter.default.post(name: Switcher.changed, object: nil) }
+        let wait = min(10.0, Double(retries) * 1.5)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, self.player.currentItem != nil || self.running else { return }
+            self.load()
+        }
+    }
+
+    var running: Bool { player.currentItem != nil }
+    func pause() { stallTimer?.invalidate(); player.pause(); player.replaceCurrentItem(with: nil) }
+    func resume() { if !running { retries = 0; load() } else { player.play() } }
+    func stop() { stallTimer?.invalidate(); observers.forEach(NotificationCenter.default.removeObserver); player.pause(); player.replaceCurrentItem(with: nil) }
+
+    /// Jump to the live edge.
+    func goLive() {
+        guard let item = player.currentItem, let r = item.seekableTimeRanges.last?.timeRangeValue else { player.play(); return }
+        player.seek(to: CMTimeRangeGetEnd(r) - CMTime(seconds: 3, preferredTimescale: 600)) { _ in self.player.play() }
+    }
+    func skip(_ s: Double) {
+        let t = player.currentTime() + CMTime(seconds: s, preferredTimescale: 600)
+        player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+}
+
+enum Switcher {
+    static let changed = Notification.Name("switcher.changed")
+    static let max = 4
+    private(set) static var slots: [Slot] = []
+    private(set) static var active = 0
+    static var current: Slot? { slots.indices.contains(active) ? slots[active] : nil }
+    static var paused = false
+
+    private static let path = NWPathMonitor()
+    private(set) static var cellular = false
+    private(set) static var wifi = true
+    static var lowData: Bool { cellular && Prefs.dataSaver }
+    /// Only the stream on screen runs: Low Power Mode, a hot phone, or data saver on cellular.
+    static var lean: Bool {
+        ProcessInfo.processInfo.isLowPowerModeEnabled || ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue || lowData
+    }
+
+    static func setup() {
+        path.pathUpdateHandler = { p in
+            DispatchQueue.main.async {
+                cellular = p.usesInterfaceType(.cellular) && !p.usesInterfaceType(.wifi)
+                wifi = p.usesInterfaceType(.wifi) || p.usesInterfaceType(.wiredEthernet)
+                rebalance(); post()
+            }
+        }
+        path.start(queue: .global(qos: .utility))
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in rebalance() }
+        nc.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { _ in rebalance() }
+        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
+            guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let t = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            if t == .ended { try? AVAudioSession.sharedInstance().setActive(true); current?.goLive(); if !paused { current?.player.play() } }
+        }
+        nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { n in
+            guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
+            setPaused(true)   // headphones out: pause
+        }
+        remote()
+    }
+
+    static func post() { NotificationCenter.default.post(name: changed, object: nil); nowPlaying() }
+
+    /// Open a channel: already a pick → flip to it; otherwise it takes the place of the one on screen (or becomes the first pick).
+    static func play(_ c: Channel, game: Game?) {
+        if let i = slots.firstIndex(where: { $0.channel == c }) { select(i); return }
+        let s = Slot(c, game: game ?? Library.games.first { $0.live(nowMs()) && $0.channels.contains(c) })
+        if slots.isEmpty { slots = [s]; active = 0 } else { slots[active].stop(); slots[active] = s }
+        paused = false
+        rebalance(); save(); post()
+    }
+
+    /// Add another pick (stays muted and warm); with 4 already, it replaces the oldest one that isn't on screen.
+    @discardableResult static func add(_ c: Channel, game: Game?) -> Int {
+        if let i = slots.firstIndex(where: { $0.channel == c }) { return i }
+        let s = Slot(c, game: game ?? Library.games.first { $0.live(nowMs()) && $0.channels.contains(c) })
+        if slots.count >= max, let drop = slots.indices.first(where: { $0 != active }) {
+            slots[drop].stop(); slots[drop] = s; rebalance(); save(); post(); return drop
+        }
+        slots.append(s); rebalance(); save(); post()
+        return slots.count - 1
+    }
+
+    static func replace(_ i: Int, with c: Channel, game: Game?) {
+        guard slots.indices.contains(i) else { add(c, game: game); return }
+        slots[i].stop(); slots[i] = Slot(c, game: game ?? Library.games.first { $0.live(nowMs()) && $0.channels.contains(c) })
+        rebalance(); save(); post()
+    }
+
+    static func remove(_ i: Int) {
+        guard slots.indices.contains(i) else { return }
+        slots[i].stop(); slots.remove(at: i)
+        if active >= slots.count { active = Swift.max(0, slots.count - 1) } else if i < active { active -= 1 }
+        rebalance(); save(); post()
+    }
+
+    static func select(_ i: Int) {
+        guard slots.indices.contains(i), i != active || paused else { return }
+        active = i; paused = false
+        Haptic.tick()
+        rebalance(); post()
+    }
+
+    static func flip(_ by: Int) {
+        guard slots.count > 1 else { return }
+        select((active + by + slots.count) % slots.count)
+    }
+
+    static func setPaused(_ p: Bool) {
+        paused = p
+        if p { current?.player.pause() } else { current?.resume(); current?.player.play() }
+        post()
+    }
+
+    static func closeAll() { slots.forEach { $0.stop() }; slots = []; active = 0; paused = false; post() }
+
+    /// Leave the app without picture-in-picture: the background picks stop after 30 s.
+    private static var bgTimer: Timer?
+    static func enteredBackground(pip: Bool) {
+        bgTimer?.invalidate()
+        bgTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { _ in
+            for (i, s) in slots.enumerated() where i != active { s.pause() }
+        }
+    }
+    static func enteredForeground() { bgTimer?.invalidate(); rebalance() }
+
+    /// Sound only on the picked stream; background ones paused when the phone should save power.
+    static func rebalance() {
+        for (i, s) in slots.enumerated() {
+            let on = i == active
+            s.player.isMuted = !on
+            if on { if !paused { s.resume() } }
+            else if lean || UIApplication.shared.applicationState == .background { s.pause() }
+            else { s.resume() }
+        }
+    }
+
+    private static func save() { Prefs.lastWatched = slots.map(\.channel.url) }
+
+    // MARK: lock screen / AirPods / Control Center
+
+    private static func remote() {
+        let r = MPRemoteCommandCenter.shared()
+        r.nextTrackCommand.addTarget { _ in flip(1); return .success }
+        r.previousTrackCommand.addTarget { _ in flip(-1); return .success }
+        r.playCommand.addTarget { _ in setPaused(false); return .success }
+        r.pauseCommand.addTarget { _ in setPaused(true); return .success }
+        r.togglePlayPauseCommand.addTarget { _ in setPaused(!paused); return .success }
+        r.skipForwardCommand.isEnabled = false; r.skipBackwardCommand.isEnabled = false
+    }
+
+    static func nowPlaying() {
+        guard let s = current else { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; return }
+        var info: [String: Any] = [MPMediaItemPropertyTitle: s.game?.matchup ?? s.channel.name,
+                                   MPNowPlayingInfoPropertyIsLiveStream: true,
+                                   MPNowPlayingInfoPropertyPlaybackRate: paused ? 0.0 : 1.0]
+        info[MPMediaItemPropertyArtist] = [s.game?.scoreLine, s.game?.statusText, s.channel.name].compactMap { $0 }.joined(separator: " · ")
+        if slots.count > 1 { info[MPMediaItemPropertyAlbumTitle] = "Pick \(active + 1) of \(slots.count)" }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+}

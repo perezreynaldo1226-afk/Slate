@@ -1,0 +1,32 @@
+name: Slate
+options:
+  bundleIdPrefix: app.slate
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Slate:
+    type: application
+    platform: iOS
+    sources:
+      - path: .
+        excludes: ["project.yml", "build/**", "*.md"]
+      - path: ../src/Playlist.swift
+      - path: ../src/Epg.swift
+      - path: ../src/Games.swift
+      - path: ../src/Scores.swift
+      - path: ../src/Library.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.slate.phone
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"

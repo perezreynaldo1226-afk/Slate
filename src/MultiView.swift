@@ -1,17 +1,21 @@
 import AppKit
 
-/// Up to 4 tiles. Default: 1 big + the rest stacked on the right (same as DeVig TV on the Onn);
+/// The player. Up to 4 tiles: 1 big + the rest stacked on the right (same as DeVig TV on the Onn);
 /// the big one is the one you hear, and moving to another makes it big. E toggles even 2×2.
 final class MultiView: NSView {
+    weak var root: Root!
     private(set) var tiles: [Tile] = []
     private(set) var focus = 0
     private var zoomed = false
+    var zap: [Channel] = []               // single screen: ↑/↓ flips through these (a game's channels, the list you came from)
     var even = UserDefaults.standard.bool(forKey: "multi_even") {
         didSet { UserDefaults.standard.set(even, forKey: "multi_even"); relayout(animated: true) }
     }
     let picker = Picker()
+    let info = InfoBar()
     private let note = NSTextField(labelWithString: "")
     private var noteHide: DispatchWorkItem?
+    private var infoHide: DispatchWorkItem?
 
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { true }
@@ -19,43 +23,62 @@ final class MultiView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
+        layer?.backgroundColor = S.bg.cgColor
         note.wantsLayer = true
         note.drawsBackground = true
-        note.backgroundColor = NSColor.black.withAlphaComponent(0.75)
+        note.backgroundColor = NSColor(argb: 0xE01C1F25)
         note.textColor = .white
-        note.font = .systemFont(ofSize: 17, weight: .medium)
+        note.font = S.f(13, .medium)
         note.alignment = .center
         note.isHidden = true
-        note.layer?.cornerRadius = 8
+        note.layer?.cornerRadius = 9
         picker.isHidden = true
         picker.onPick = { [weak self] ch in self?.playInFocused(ch) }
         picker.onClose = { [weak self] in self?.window?.makeFirstResponder(self) }
+        info.isHidden = true
+        addSubview(info)
         addSubview(note)
         addSubview(picker)
+        Pool.inUse = { [weak self] in Set(self?.tiles.compactMap { $0.channel?.url } ?? []).union(MiniPlayer.shared.channel.map { [$0.url] } ?? []) }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.tiles.forEach { $0.tick() }
+            guard let self, !self.isHidden else { return }
+            self.tiles.forEach { $0.tick() }
+            if !self.info.isHidden { self.updateInfo() }
+            self.nudge()
+            self.nowPlaying()
         }
+        let ta = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(ta)
     }
     required init?(coder: NSCoder) { fatalError() }
 
     // MARK: tiles
 
-    func restore() {
-        let saved = UserDefaults.standard.stringArray(forKey: "tiles") ?? []
-        let chans = saved.compactMap { u in Playlist.channels.first { $0.url == u } }
-        if tiles.isEmpty {
-            for ch in chans.prefix(4) { addTile().play(ch) }
-            if tiles.isEmpty { _ = addTile() }
-            focus = min(UserDefaults.standard.integer(forKey: "focus"), tiles.count - 1)
-            applyFocus()
-        }
+    var channels: [Channel] { tiles.compactMap(\.channel) }
+
+    func load(_ chans: [Channel], focus f: Int = 0) {
+        stopAll()
+        for ch in chans.prefix(4) { addTile().play(ch) }
+        if tiles.isEmpty { _ = addTile() }
+        focus = min(max(0, f), tiles.count - 1)
+        zoomed = false
+        applyFocus()
+        if tiles.count == 1 { flashInfo() }
+    }
+
+    func stopAll() {
+        MediaKeys.update(title: nil, channel: nil, paused: false)
+        nudgedFor = ""
+        for t in tiles { t.release(); t.removeFromSuperview() }
+        tiles = []
+        picker.isHidden = true
+        info.isHidden = true
     }
 
     @discardableResult
     func addTile() -> Tile {
         let t = Tile(frame: .zero)
-        addSubview(t, positioned: .below, relativeTo: note)
+        addSubview(t, positioned: .below, relativeTo: info)
         tiles.append(t)
         relayout(animated: false)
         return t
@@ -70,47 +93,54 @@ final class MultiView: NSView {
         openPicker()
     }
 
+    /// Pop the focused screen out into the floating mini player; the rest keep playing here.
+    func popOut() {
+        guard tiles.indices.contains(focus), let ch = tiles[focus].channel else { show("Nothing playing on this screen"); return }
+        if tiles.count == 1 { root.closePlayer() } else { removeFocused() }
+        MiniPlayer.shared.start(ch, root: root)
+    }
+
     func removeFocused() {
-        guard tiles.count > 1 else { tiles.first?.stop(); save(); return }
+        guard tiles.count > 1 else { root.closePlayer(); return }
         let t = tiles.remove(at: focus)
         t.release()
         t.removeFromSuperview()
         focus = min(focus, tiles.count - 1)
         zoomed = false
         applyFocus()
-        save()
     }
 
-    private func playInFocused(_ ch: Channel) {
+    func playInFocused(_ ch: Channel) {
         if tiles.isEmpty { _ = addTile() }
         tiles[focus].play(ch)
         applyFocus()
-        save()
         window?.makeFirstResponder(self)
-    }
-
-    func save() {
-        UserDefaults.standard.set(tiles.compactMap { $0.channel?.url }, forKey: "tiles")
-        UserDefaults.standard.set(focus, forKey: "focus")
+        flashInfo()
     }
 
     // MARK: focus & layout
 
     private var bigMode: Bool { tiles.count >= 3 && !zoomed && !even }
+    private var full: Bool { zoomed || tiles.count == 1 }
 
     func setFocus(_ i: Int) {
         guard !tiles.isEmpty else { return }
         focus = (i % tiles.count + tiles.count) % tiles.count
         applyFocus()
-        save()
+        if full { flashInfo() }
     }
 
     private func applyFocus() {
         for (i, t) in tiles.enumerated() {
             t.focused = i == focus && tiles.count > 1 && !zoomed
+            t.ring = t.focused && !bigMode
+            t.pinnedChip = bigMode && i != focus
+            t.number = tiles.count > 1 ? i + 1 : 0
             t.heard = i == focus // sound follows where you move
             t.isHidden = zoomed && i != focus
-            if tiles.count > 1 { t.showChip(i == focus ? 4 : 2.5) }
+            t.quiet = zoomed || tiles.count == 1
+            t.big = i == focus && (full || bigMode)
+            if tiles.count > 1 { t.showChip(i == focus ? 3 : 2) }
         }
         relayout(animated: true)
     }
@@ -141,11 +171,12 @@ final class MultiView: NSView {
                 let g: CGFloat = 12, w = (W - 3 * g) / 2, h = w * 9 / 16
                 r = NSRect(x: g + CGFloat(i) * (w + g), y: (H - h) / 2, width: w, height: h)
             } else {
-                let g: CGFloat = 8, w = (W - 3 * g) / 2, h = (H - 3 * g) / 2
+                let g: CGFloat = 12, w = (W - 3 * g) / 2, h = (H - 3 * g) / 2
                 r = NSRect(x: g + CGFloat(i % 2) * (w + g), y: g + CGFloat(i / 2) * (h + g), width: w, height: h)
             }
             frames.append(r)
         }
+        for t in tiles { t.layer?.cornerRadius = full ? 0 : 10 }
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.18
@@ -156,9 +187,10 @@ final class MultiView: NSView {
         }
         let pw = min(520, W * 0.45)
         picker.frame = NSRect(x: W - pw - 20, y: 20, width: pw, height: H - 40)
+        info.frame = bounds
         note.sizeToFit()
-        let nw = note.frame.width + 40
-        note.frame = NSRect(x: (W - nw) / 2, y: H - 70, width: nw, height: 34)
+        let nw = note.frame.width + 48
+        note.frame = NSRect(x: (W - nw) / 2, y: 40, width: nw, height: 30)
     }
 
     func show(_ text: String, secs: Double = 2.5) {
@@ -171,19 +203,104 @@ final class MultiView: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + secs, execute: w)
     }
 
+    // MARK: sound, pause, media keys
+
+    func toggleMute() {
+        Tile.muteAll.toggle()
+        for t in tiles where t.heard { t.heard = false; t.heard = true }
+        show(Tile.muteAll ? "Muted  ·  M for sound" : "Sound on")
+    }
+    func togglePause() { setPaused(!(tiles.indices.contains(focus) && tiles[focus].paused)) }
+    func setPaused(_ on: Bool) {
+        guard tiles.indices.contains(focus) else { return }
+        tiles[focus].setPaused(on)
+        show(on ? "Paused  ·  P to resume" : "Playing")
+        nowPlaying()
+    }
+    /// Next/previous media keys: next screen in a multiview, next channel on a single one.
+    func mediaStep(_ d: Int) { if tiles.count > 1 { setFocus(focus + d) } else { zapStep(d) } }
+
+    private func nowPlaying() {
+        guard !isHidden, tiles.indices.contains(focus), let c = tiles[focus].channel else { return }
+        MediaKeys.update(title: Library.scoreLine(on: c) ?? c.name, channel: c.name, paused: tiles[focus].paused)
+    }
+
+    // MARK: halftime nudge: your game stops, the best other one glows (it never switches for you)
+
+    private var nudgedFor = ""
+    private func nudge() {
+        guard tiles.indices.contains(focus) else { return }
+        let g = Library.liveGame(on: tiles[focus].channel)
+        guard Breaks.on(g), let m = g?.match else {
+            tiles.forEach { $0.glow = false }
+            nudgedFor = ""
+            return
+        }
+        let key = Scores.key(m) + Breaks.detail(m)
+        if tiles.count > 1 {
+            let others = tiles.indices.filter { $0 != focus }.compactMap { i in Library.liveGame(on: tiles[i].channel).map { (i, $0) } }
+            let best = Breaks.best(others.map(\.1))
+            for (i, og) in others { tiles[i].glow = best != nil && og === best }
+            if let best, key != nudgedFor, let i = others.first(where: { $0.1 === best })?.0 {
+                nudgedFor = key
+                show("\(Breaks.detail(m)) here  ·  press \(i + 1) for \(Library.scoreLine(on: tiles[i].channel)?.components(separatedBy: "  ·  ").first ?? best.matchup)")
+            }
+        } else if key != nudgedFor {
+            nudgedFor = key
+            let now = nowMs()
+            let live = Library.games.filter { $0.live(now) && !$0.replay && $0 !== g }
+            if let b = Breaks.best(live), let c = b.channels.first {
+                let line = Library.scoreLine(on: c)?.components(separatedBy: "  ·  ").first ?? b.matchup
+                show("\(Breaks.detail(m)) here  ·  \(line) is on \(c.name)  ·  ⌘K", secs: 6)
+            }
+        }
+    }
+
+    // MARK: info bar (full screen)
+
+    private func updateInfo() {
+        guard full, focus < tiles.count else { info.isHidden = true; return }
+        let t = tiles[focus]
+        info.channel = t.channel
+        info.stats = t.channel == nil ? "" : t.statsLine
+        info.dot = t.dotColor
+        info.hint = tiles.count > 1 ? "⏎ back to all \(tiles.count)    C pick a channel" : (zap.count > 1 ? "↑ ↓ change channel    C pick a channel    Esc back" : "C pick a channel    Esc back")
+        info.needsDisplay = true
+    }
+
+    func flashInfo(_ secs: Double = 5) {
+        guard full else { info.isHidden = true; return }
+        updateInfo()
+        info.isHidden = false
+        infoHide?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.info.isHidden = true }
+        infoHide = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + secs, execute: w)
+    }
+
     func toggleEven() {
         even.toggle()
         show(even ? "Even 2×2  ·  E for 1 big + 3" : "1 big + 3  ·  E for even 2×2")
     }
 
     func toggleZoom() {
-        guard tiles.count > 1 else { return }
+        guard tiles.count > 1 else { flashInfo(); return }
         zoomed.toggle()
         applyFocus()
+        if zoomed { flashInfo() } else { info.isHidden = true }
     }
 
     func openPicker() {
         picker.open(title: tiles.count > 1 ? "Screen \(focus + 1)" : "Pick a channel")
+    }
+
+    private func zapStep(_ d: Int) {
+        guard focus < tiles.count, let cur = tiles[focus].channel, zap.count > 1 else { return }
+        let i = zap.firstIndex(of: cur) ?? 0
+        let n = (i + d + zap.count) % zap.count
+        tiles[focus].play(zap[n])
+        flashInfo()
+        Pool.warmSoon(zap[(n + d + zap.count) % zap.count].url, after: 1.5)   // the next one in the same direction
     }
 
     // MARK: input (keyboard, Moonlight remote arrows/OK/Back, mouse)
@@ -191,11 +308,11 @@ final class MultiView: NSView {
     override func keyDown(with e: NSEvent) {
         let chars = e.charactersIgnoringModifiers?.lowercased() ?? ""
         switch e.keyCode {
-        case 123, 126: move(-1, vertical: e.keyCode == 126); return   // left / up
-        case 124, 125: move(1, vertical: e.keyCode == 125); return    // right / down
-        case 36, 76: toggleZoom(); return                              // return = OK
-        case 53: if zoomed { toggleZoom() } else if window?.styleMask.contains(.fullScreen) == true { window?.toggleFullScreen(nil) }; return
-        case 49: openPicker(); return                                  // space
+        case 123, 126: if tiles.count == 1 { if e.keyCode == 126 { zapStep(-1) } else { flashInfo() } } else { move(-1, vertical: e.keyCode == 126) }; return
+        case 124, 125: if tiles.count == 1 { if e.keyCode == 125 { zapStep(1) } else { flashInfo() } } else { move(1, vertical: e.keyCode == 125) }; return
+        case 36, 76: toggleZoom(); return
+        case 53, 51: if zoomed { toggleZoom() } else { root.closePlayer() }; return
+        case 49: openPicker(); return
         default: break
         }
         switch chars {
@@ -203,7 +320,20 @@ final class MultiView: NSView {
         case "e": toggleEven()
         case "a": addScreen()
         case "x": removeFocused()
+        case "i": flashInfo()
         case "f": window?.toggleFullScreen(nil)
+        case "m": toggleMute()
+        case "v":
+            guard Enhance.supported else { show("Enhance needs macOS 26"); break }
+            Enhance.next()
+            show(Enhance.state)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.tiles.indices.contains(self.focus) else { return }
+                if self.full { self.flashInfo() } else { self.tiles[self.focus].showChip(5) }
+            }
+        case "p", "k": togglePause()
+        case "j": if tiles.indices.contains(focus), !tiles[focus].skip(-10) { show("This channel doesn't keep anything to rewind") }
+        case "l": if tiles.indices.contains(focus) { if tiles[focus].behindLive > 7 { tiles[focus].goLive() } }
         case "1", "2", "3", "4": if let i = Int(chars), i <= tiles.count { setFocus(i - 1) }
         default: super.keyDown(with: e)
         }
@@ -212,8 +342,7 @@ final class MultiView: NSView {
     private func move(_ d: Int, vertical: Bool) {
         let n = tiles.count
         guard n > 1 else { return }
-        if zoomed { setFocus(focus + d); return }          // flip through games full screen
-        if bigMode || n < 3 { setFocus(focus + d); return } // next game becomes big
+        if zoomed || bigMode || n < 3 { setFocus(focus + d); return } // next game becomes big
         // even 2×2: move on the grid
         var i = focus
         if vertical { i = focus + d * 2; if i < 0 || i >= n { return } }
@@ -225,8 +354,80 @@ final class MultiView: NSView {
         let p = convert(e.locationInWindow, from: nil)
         if let i = tiles.firstIndex(where: { !$0.isHidden && $0.frame.contains(p) }) {
             if e.clickCount == 2 { if i != focus { setFocus(i) }; toggleZoom() }
-            else if i != focus { setFocus(i) }
+            else if i != focus { setFocus(i) } else if full { flashInfo() }
         }
         window?.makeFirstResponder(self)
+    }
+
+    override func mouseMoved(with e: NSEvent) {
+        if full { flashInfo(3) } else { tiles.forEach { $0.showChip(2.5) } }
+        wake()
+    }
+
+    // MARK: chrome fades: window buttons and cursor go away 2.5 s after the mouse stops, then it's just the game
+
+    private var idle: DispatchWorkItem?
+    private var chromeButtons: NSView? { window?.standardWindowButton(.closeButton)?.superview }
+    func wake() {
+        if chromeButtons?.alphaValue != 1 { NSAnimationContext.runAnimationGroup { $0.duration = 0.15; chromeButtons?.animator().alphaValue = 1 } }
+        idle?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, !self.isHidden else { return }
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.4; self.chromeButtons?.animator().alphaValue = 0 }
+            if NSApp.isActive { NSCursor.setHiddenUntilMouseMoves(true) }
+        }
+        idle = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: w)
+    }
+    func restoreChrome() { idle?.cancel(); chromeButtons?.alphaValue = 1 }
+}
+
+/// Bottom info bar on a full-screen game, like the TV: logo, channel, LIVE + show, progress, up next; stats pill top-right.
+final class InfoBar: NSView {
+    var channel: Channel?
+    var stats = "", hint = "", dot = T.green
+    override var isFlipped: Bool { true }
+    override func hitTest(_ p: NSPoint) -> NSView? { nil }
+
+    override func draw(_ d: NSRect) {
+        let s = max(0.6, min(bounds.width / 1280, bounds.height / 720))
+        guard let ctx = NSGraphicsContext.current?.cgContext, let c = channel else { return }
+        ctx.saveGState(); ctx.scaleBy(x: s, y: s)
+        let W = bounds.width / s, H = bounds.height / s
+        NSGradient(colors: [NSColor.black.withAlphaComponent(0), NSColor.black.withAlphaComponent(0.55), NSColor.black.withAlphaComponent(0.92)],
+                   atLocations: [0, 0.45, 1], colorSpace: .deviceRGB)?
+            .draw(from: NSPoint(x: 0, y: H - 320), to: NSPoint(x: 0, y: H), options: [.drawsAfterEndingLocation])
+        if !stats.isEmpty {
+            let w = textWidth(stats, T.f(17, .medium)) + 52
+            let r = NSRect(x: W - w - 36, y: 32, width: w, height: 44)
+            rr(r, 22, NSColor.black.withAlphaComponent(0.7))
+            dot.setFill(); NSBezierPath(ovalIn: NSRect(x: r.minX + 18, y: r.midY - 4, width: 8, height: 8)).fill()
+            text(stats, T.f(17, .medium), .white, NSRect(x: r.minX + 34, y: r.midY - 11, width: w - 40, height: 22))
+        }
+        let x0: CGFloat = 64, lw: CGFloat = 180, lh: CGFloat = 104
+        logoBox(c, NSRect(x: x0, y: H - 48 - lh, width: lw, height: lh), radius: 22)
+        let x = x0 + lw + 30, w = W - x - 300
+        let now = nowMs()
+        let nn = Library.epg.nowNext(c)
+        var y = H - 190
+        text(c.name, T.f(34, .bold), .white, NSRect(x: x, y: y, width: w, height: 44)); y += 50
+        if let sh = nn?.now {
+            rr(NSRect(x: x, y: y, width: 52, height: 26), 7, T.live)
+            text("LIVE", T.f(14, .bold), .white, NSRect(x: x, y: y + 4, width: 52, height: 18), align: .center)
+            text(sh.title, T.f(22, .medium), .white, NSRect(x: x + 64, y: y, width: w - 64, height: 28)); y += 42
+            let bw = min(400, w * 0.6)
+            let p = CGFloat(now - sh.start) / CGFloat(max(1, sh.stop - sh.start))
+            rr(NSRect(x: x, y: y + 6, width: bw, height: 5), 2.5, NSColor.white.withAlphaComponent(0.3))
+            rr(NSRect(x: x, y: y + 6, width: bw * min(1, max(0, p)), height: 5), 2.5, .white)
+            text(Fmt.range(sh.start, sh.stop) + "  ·  " + Fmt.left(sh.stop, now), T.f(17), T.ink.withAlphaComponent(0.85), NSRect(x: x + bw + 18, y: y - 4, width: w - bw - 18, height: 24))
+            y += 28
+        } else {
+            text(c.group, T.f(18), T.dim, NSRect(x: x, y: y, width: w, height: 24)); y += 36
+        }
+        if let n = nn?.next {
+            text("Up next  ·  " + Fmt.ampm(n.start) + "   " + n.title, T.f(17), T.ink.withAlphaComponent(0.75), NSRect(x: x, y: y, width: w, height: 22))
+        }
+        text(hint, T.f(16), T.ink.withAlphaComponent(0.7), NSRect(x: W - 420, y: H - 70, width: 384, height: 22), align: .right)
+        ctx.restoreGState()
     }
 }

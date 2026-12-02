@@ -1,1 +1,8 @@
 build/
+signing/
+old/
+ios/build/
+ios/Slate.xcodeproj/
+ios/Payload/
+*.ipa
+.DS_Store

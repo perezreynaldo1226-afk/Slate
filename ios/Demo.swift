@@ -11,7 +11,7 @@ enum Demo {
     static var on: Bool { screen != nil }
 
     // Free sports clips cut from Wikimedia Commons (sources and licenses: .github/demo-media.txt), built by the demo-media workflow.
-    private static let media = "https://github.com/perezreynaldo1226-afk/Slate/releases/download/demo-media/"
+    private static let media = "https://perezreynaldo1226-afk.github.io/Slate/demo/"
     private static let streams = ["basketball", "rugby", "soccer", "touch"].map { media + $0 + ".mp4" }
 
     private struct G { let sport, league, away, aShort, home, hShort, as_, hs, detail: String; let ch: Int; let liveMin: Int }

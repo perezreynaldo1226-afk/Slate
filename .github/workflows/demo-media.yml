@@ -1,5 +1,5 @@
 # Builds the free sports clips the demo mode plays (screenshots only) from Wikimedia Commons.
-# mode=sheets: contact sheets to pick moments. mode=build: cut clips and attach them to the "demo-media" release.
+# mode=sheets: contact sheets to pick moments. mode=build: cut clips and publish them to GitHub Pages (gh-pages /demo).
 name: Demo media
 on:
   workflow_dispatch:
@@ -57,10 +57,13 @@ jobs:
               name, idx, start, secs, crop = (c.split("|") + [""])[:5]
               vf = (f"crop={crop}," if crop else "") + "scale=-2:720,fps=30"
               subprocess.run(["ffmpeg","-loglevel","error","-y","-ss",start,"-t",secs,"-i",f"clips/{idx}","-an","-vf",vf,
-                  "-c:v","libx264","-profile:v","high","-crf","24","-preset","slow","-pix_fmt","yuv420p",f"seg-{name}.mp4"], check=True)
+                  "-c:v","libx264","-profile:v","high","-crf","26","-preset","slow","-pix_fmt","yuv420p",f"seg-{name}.mp4"], check=True)
               # loop short moments to ~2 minutes so the demo never runs dry
-              subprocess.run(["ffmpeg","-loglevel","error","-y","-stream_loop","-1","-i",f"seg-{name}.mp4","-t","120","-c","copy","-movflags","+faststart",f"out/{name}.mp4"], check=True)
+              subprocess.run(["ffmpeg","-loglevel","error","-y","-stream_loop","-1","-i",f"seg-{name}.mp4","-t","45","-c","copy","-movflags","+faststart",f"out/{name}.mp4"], check=True)
           PY
           ls -la out
-          gh release view demo-media >/dev/null 2>&1 || gh release create demo-media --title "Demo media (screenshots only)" --notes "Short free sports clips the demo mode plays. Sources and licenses: see .github/demo-media.txt" --prerelease
-          gh release upload demo-media out/*.mp4 --clobber
+          # GitHub Pages serves video/mp4 with range requests (release assets come back as octet-stream, which AVPlayer refuses)
+          git fetch origin gh-pages 2>/dev/null && git worktree add pages origin/gh-pages || { git worktree add --detach pages && (cd pages && git checkout --orphan gh-pages && git rm -rfq .); }
+          mkdir -p pages/demo && cp out/*.mp4 pages/demo/ && touch pages/.nojekyll
+          cd pages && git config user.name "github-actions" && git config user.email "github-actions@users.noreply.github.com"
+          git add -A && git commit -qm "Demo clips" && git push origin HEAD:gh-pages

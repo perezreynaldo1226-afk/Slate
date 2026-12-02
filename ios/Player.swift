@@ -40,6 +40,7 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
     private let pauseB = UIButton(type: .system)
     private let back = UIButton(type: .system), liveB = UIButton(type: .system)
     private let flipB = UIButton(configuration: .filled())
+    private let macB = glassButton("desktopcomputer", "Send to Mac")
     private let toast = PaddedLabel()
     private let scoreBox = PaddedLabel()
     private let below = UIScrollView()
@@ -159,7 +160,10 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         flipB.addAction(UIAction { _ in Switcher.flip(1) }, for: .touchUpInside)
         flipB.accessibilityLabel = "Next pick"
 
-        let top = hstack([close, vstack([titleL, subL], 1), UIView(), flipB, route, pipB], 10)
+        macB.addAction(UIAction { [weak self] _ in self?.sendToMac() }, for: .touchUpInside)
+        macB.isHidden = !(MacLink.paired && MacLink.found)
+        NotificationCenter.default.addObserver(forName: MacLink.changed, object: nil, queue: .main) { [weak self] _ in self?.macB.isHidden = !(MacLink.paired && MacLink.found) }
+        let top = hstack([close, vstack([titleL, subL], 1), UIView(), flipB, macB, route, pipB], 10)
         top.translatesAutoresizingMaskIntoConstraints = false; controls.addSubview(top)
 
         pauseB.tintColor = .white; pauseB.backgroundColor = UIColor(white: 1, alpha: 0.18); pauseB.layer.cornerRadius = 32
@@ -201,6 +205,16 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         }
     }
     private func toggleControls() { controls.alpha > 0.5 ? UIView.animate(withDuration: 0.2) { self.controls.alpha = 0 } : showControls() }
+
+    /// Hand the game to the Mac: it plays there, and the phone pauses.
+    private func sendToMac() {
+        guard let c = Switcher.current?.channel else { return }
+        Haptic.tick()
+        MacLink.send(c) { [weak self] ok in
+            guard let self else { return }
+            if ok { Switcher.setPaused(true); self.flash("On your Mac") } else { self.flash("Mac didn't answer") }
+        }
+    }
 
     private func flash(_ t: String) {
         toast.text = t

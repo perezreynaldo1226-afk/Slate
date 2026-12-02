@@ -37,6 +37,11 @@ final class SetupVC: PageVC, UITextFieldDelegate {
             stack.addArrangedSubview(label("Slate plays the channels from your IPTV provider. Use the link or login they sent you.", S.font(16), S.dim, lines: 0))
             gap(14)
         }
+        let mac = SetupVC.small("desktopcomputer", "Copy from Slate on my Mac") { [weak self] in
+            let vc = PairVC(); vc.copySetup = true; self?.navigationController?.pushViewController(vc, animated: true)
+        }
+        stack.addArrangedSubview(hstack([mac, UIView()]))
+        gap(4)
         mode.selectedSegmentIndex = 0
         mode.addAction(UIAction { [weak self] _ in self?.swap() }, for: .valueChanged)
         stack.addArrangedSubview(mode)

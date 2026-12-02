@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let file = args.firstIndex(of: "--playlist-file").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
         Library.start(file: file)
         DeVig.start()
+        if !SelfTest.on { Link.start(root) }
         MediaKeys.start(root.player)
         Loudness.player = root.player
         if !SelfTest.on { Loudness.start() }

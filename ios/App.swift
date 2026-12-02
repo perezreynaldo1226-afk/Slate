@@ -9,6 +9,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Switcher.setup()
         if Playlist.link != nil { Library.start(file: nil) }
         DeVig.start()
+        if MacLink.paired { MacLink.start() }
         return true
     }
     func application(_ application: UIApplication, configurationForConnecting s: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {

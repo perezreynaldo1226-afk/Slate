@@ -6,6 +6,7 @@ final class MoreVC: PageVC {
         super.viewDidLoad()
         NotificationCenter.default.addObserver(self, selector: #selector(build), name: DeVig.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(build), name: Library.changed, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(build), name: MacLink.changed, object: nil)
     }
     override func viewWillAppear(_ a: Bool) { super.viewWillAppear(a); build() }
 
@@ -31,6 +32,15 @@ final class MoreVC: PageVC {
         group("DeVig", [
             value(DeVig.linked ? "TV code linked" : "Link with DeVig", DeVig.linked ? (DeVig.error ?? "Bets update live") : "Shows your bets next to the games", DeVig.linked ? "Change" : "Add") { [weak self] in
                 self.map(MoreVC.askCode)
+            }])
+
+        group("Mac", MacLink.paired ? [
+            value("Mac remote", MacLink.found ? (MacLink.macNow?.name ?? "Slate is open on your Mac") : "Looking for your Mac…", "") { [weak self] in
+                self?.navigationController?.pushViewController(RemoteVC(), animated: true)
+            },
+            value("Unlink Mac", "Pair again any time", "") { [weak self] in MacLink.token = nil; self?.build() }]
+        : [value("Link with Slate on your Mac", "Send games to the Mac, take them with you, use the phone as a remote", "Link") { [weak self] in
+                self?.navigationController?.pushViewController(PairVC(), animated: true)
             }])
 
         group("Phone", [info("Battery", "Low Power Mode or a hot phone keeps only the stream on screen running."),

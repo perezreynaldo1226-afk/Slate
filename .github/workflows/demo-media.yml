@@ -18,15 +18,26 @@ jobs:
         run: |
           mkdir -p src out
           python3 - <<'PY'
-          import json, os, urllib.parse, urllib.request
+          import json, os, time, urllib.error, urllib.parse, urllib.request
           files = [l.strip() for l in open(".github/demo-media.txt") if l.strip() and not l.startswith("#")]
           for i, t in enumerate(files):
               q = "https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url&titles=" + urllib.parse.quote(t)
               req = urllib.request.Request(q, headers={"User-Agent": os.environ["UA"]})
               u = list(json.load(urllib.request.urlopen(req))["query"]["pages"].values())[0]["imageinfo"][0]["url"]
-              req = urllib.request.Request(u, headers={"User-Agent": os.environ["UA"]})
-              open(f"src/{i}", "wb").write(urllib.request.urlopen(req).read())
-              print(i, t)
+              name = u.rsplit("/", 1)[1]
+              tr = u.replace("/commons/", "/commons/transcoded/", 1) + "/" + name + ".720p.vp9.webm"
+              for url in [tr, u]:
+                  data = None
+                  for attempt in range(6):
+                      try:
+                          data = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": os.environ["UA"]})).read(); break
+                      except urllib.error.HTTPError as e:
+                          print(" ", e.code, url); 
+                          if e.code != 429: break
+                          time.sleep(20 * (attempt + 1))
+                  if data: break
+              open(f"src/{i}", "wb").write(data)
+              print(i, t, len(data)); time.sleep(5)
           PY
       - name: Sheets
         if: inputs.mode == 'sheets'

@@ -24,7 +24,7 @@ jobs:
           xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --dataNetwork wifi
           xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/Slate.app
           mkdir -p shots
-          for s in tonight channels bets player; do
+          for s in tonight channels bets player more setup; do
             xcrun simctl launch --terminate-running-process "$DEV" app.slate.phone -demo $s
             sleep 25
             xcrun simctl io "$DEV" screenshot shots/$s.png

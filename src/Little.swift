@@ -159,39 +159,40 @@ struct Press {
 
 /// Your playlist link, guide link and DeVig code live in the Mac Keychain, not the settings file.
 /// Anything left in the old settings file moves over the first time it's read.
+/// Saved links and codes (playlist, guide, DeVig). Kept in a private file only your Mac user can read (0600, in
+/// Application Support next to the playlist cache, which already holds the same links). Not the Keychain: for an app
+/// without a paid Apple team, the Keychain ties each item to the exact build and asks for your password after every update.
 enum Secrets {
-    private static var cache: [String: String] = [:]
-    private static let service = "Slate"
-    private static func base(_ k: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: k]
-    }
-    static func get(_ k: String) -> String? {
-        if let v = cache[k] { return v.isEmpty ? nil : v }
-        var q = base(k)
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: CFTypeRef?
-        var v: String?
-        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data { v = String(data: d, encoding: .utf8) }
-        if v == nil, let old = UserDefaults.standard.string(forKey: k), !old.isEmpty {
-            v = old
-            if save(k, old) { UserDefaults.standard.removeObject(forKey: k) }
+    private static let file = Playlist.dir.appendingPathComponent("secrets.json")
+    private static var store: [String: String] = load()
+
+    private static func load() -> [String: String] {
+        if let d = try? Data(contentsOf: file), let j = try? JSONSerialization.jsonObject(with: d) as? [String: String] { return j }
+        // First run after the move: bring over anything still in the Keychain or UserDefaults, once.
+        var s: [String: String] = [:]
+        for k in ["playlist_url", "epg_url", "devig_code"] {
+            var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Slate",
+                                    kSecAttrAccount as String: k, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+            var out: CFTypeRef?
+            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data, let v = String(data: d, encoding: .utf8), !v.isEmpty { s[k] = v }
+            else if let v = UserDefaults.standard.string(forKey: k), !v.isEmpty { s[k] = v }
+            q.removeValue(forKey: kSecReturnData as String); q.removeValue(forKey: kSecMatchLimit as String)
+            if s[k] != nil { write(s); SecItemDelete(q as CFDictionary); UserDefaults.standard.removeObject(forKey: k) }
         }
-        cache[k] = v ?? ""
-        return (v?.isEmpty ?? true) ? nil : v
+        write(s)
+        return s
     }
+
+    private static func write(_ s: [String: String]) {
+        guard let d = try? JSONSerialization.data(withJSONObject: s) else { return }
+        FileManager.default.createFile(atPath: file.path, contents: d, attributes: [.posixPermissions: 0o600])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+
+    static func get(_ k: String) -> String? { store[k].flatMap { $0.isEmpty ? nil : $0 } }
     static func set(_ k: String, _ v: String?) {
-        let v = v ?? ""
-        cache[k] = v
-        if save(k, v) { UserDefaults.standard.removeObject(forKey: k) } else { UserDefaults.standard.set(v, forKey: k) }
-    }
-    @discardableResult private static func save(_ k: String, _ v: String) -> Bool {
-        SecItemDelete(base(k) as CFDictionary)
-        if v.isEmpty { return true }
-        var a = base(k)
-        a[kSecValueData as String] = Data(v.utf8)
-        a[kSecAttrLabel as String] = "Slate"
-        return SecItemAdd(a as CFDictionary, nil) == errSecSuccess
+        if let v, !v.isEmpty { store[k] = v } else { store.removeValue(forKey: k) }
+        write(store)
     }
 }
 

@@ -58,7 +58,7 @@ That part comes from **[DeVig](https://devigai.pages.dev)**. Make an account the
 
 ## Privacy
 
-- Your playlist link, login and DeVig code stay on your device, in the iOS / macOS Keychain.
+- Your playlist link, login and DeVig code stay on your device: in the Keychain on iPhone, and in a private file only your user account can read on the Mac.
 - Slate has no accounts, no analytics, and no server of its own. It only talks to your IPTV provider, ESPN's public scoreboard for scores, DeVig if you linked it, and Slate on your own Mac.
 - The Mac link only works on your Wi-Fi, and only after you type the 4-digit code the Mac shows you.
 

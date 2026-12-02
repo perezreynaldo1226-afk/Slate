@@ -27,7 +27,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let w = UIWindow(windowScene: ws)
         w.overrideUserInterfaceStyle = .dark
         w.tintColor = S.accent
-        w.rootViewController = Demo.on || Playlist.link != nil ? Tabs() : UINavigationController(rootViewController: SetupVC())
+        w.rootViewController = Demo.screen != "setup" && (Demo.on || Playlist.link != nil) ? Tabs() : UINavigationController(rootViewController: SetupVC())
         w.makeKeyAndVisible()
         if Demo.on, let t = w.rootViewController as? Tabs { Demo.go(t) }
         window = w

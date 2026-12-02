@@ -1,7 +1,7 @@
 import UIKit
 
 /// Screenshot mode for the README: made-up teams, free test video, no real logos or links.
-/// Launch with `-demo tonight|player|channels|bets` (the CI screenshot job does this in the simulator).
+/// Launch with `-demo tonight|player|channels|bets|more|setup` (the CI screenshot job does this in the simulator).
 enum Demo {
     static let screen: String? = {
         let a = ProcessInfo.processInfo.arguments
@@ -69,6 +69,7 @@ enum Demo {
         switch screen {
         case "channels": tabs.selectedIndex = 1
         case "bets": tabs.selectedIndex = 2
+        case "more": tabs.selectedIndex = 3
         case "player":
             tabs.selectedIndex = 0
             let gs = Library.games

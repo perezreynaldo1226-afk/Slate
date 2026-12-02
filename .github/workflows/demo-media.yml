@@ -1,0 +1,52 @@
+# Builds the free sports clips the demo mode plays (screenshots only) from Wikimedia Commons.
+# mode=sheets: contact sheets to pick moments. mode=build: cut clips and attach them to the "demo-media" release.
+name: Demo media
+on:
+  workflow_dispatch:
+    inputs:
+      mode: { default: sheets }
+      cuts: { default: "" }   # "name|Commons file title|start|seconds;..."
+permissions: { contents: write }
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Fetch
+        env: { UA: "SlateDemo/1.0 (github.com/perezreynaldo1226-afk/Slate)" }
+        run: |
+          mkdir -p src out
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request
+          files = [l.strip() for l in open(".github/demo-media.txt") if l.strip() and not l.startswith("#")]
+          for i, t in enumerate(files):
+              q = "https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url&titles=" + urllib.parse.quote(t)
+              req = urllib.request.Request(q, headers={"User-Agent": os.environ["UA"]})
+              u = list(json.load(urllib.request.urlopen(req))["query"]["pages"].values())[0]["imageinfo"][0]["url"]
+              req = urllib.request.Request(u, headers={"User-Agent": os.environ["UA"]})
+              open(f"src/{i}", "wb").write(urllib.request.urlopen(req).read())
+              print(i, t)
+          PY
+      - name: Sheets
+        if: inputs.mode == 'sheets'
+        run: |
+          for f in src/*; do ffmpeg -loglevel error -i $f -vf "fps=1/4,scale=320:-2,drawtext=text='%{pts\:hms}':x=6:y=6:fontsize=20:fontcolor=yellow:box=1:boxcolor=black,tile=6x5" -frames:v 1 out/sheet-$(basename $f).jpg; done
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'sheets'
+        with: { name: sheets, path: out }
+      - name: Build
+        if: inputs.mode == 'build'
+        env: { CUTS: "${{ inputs.cuts }}", GH_TOKEN: "${{ github.token }}" }
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          files = [l.strip() for l in open(".github/demo-media.txt") if l.strip() and not l.startswith("#")]
+          for c in os.environ["CUTS"].split(";"):
+              name, idx, start, secs = c.split("|")
+              subprocess.run(["ffmpeg","-loglevel","error","-ss",start,"-t",secs,"-i",f"src/{idx}","-an","-vf","scale=-2:720,fps=30",
+                  "-c:v","libx264","-profile:v","high","-crf","24","-preset","slow","-pix_fmt","yuv420p","-movflags","+faststart",f"out/{name}.mp4"], check=True)
+          PY
+          ls -la out
+          gh release view demo-media >/dev/null 2>&1 || gh release create demo-media --title "Demo media (screenshots only)" --notes "Short free sports clips the demo mode plays. Sources and licenses: see .github/demo-media.txt" --prerelease
+          gh release upload demo-media out/*.mp4 --clobber

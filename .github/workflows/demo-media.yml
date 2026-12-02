@@ -16,7 +16,7 @@ jobs:
       - name: Fetch
         env: { UA: "SlateDemo/1.0 (github.com/perezreynaldo1226-afk/Slate)" }
         run: |
-          mkdir -p src out
+          mkdir -p clips out
           python3 - <<'PY'
           import json, os, time, urllib.error, urllib.parse, urllib.request
           files = [l.strip() for l in open(".github/demo-media.txt") if l.strip() and not l.startswith("#")]
@@ -36,13 +36,13 @@ jobs:
                           if e.code != 429: break
                           time.sleep(20 * (attempt + 1))
                   if data: break
-              open(f"src/{i}", "wb").write(data)
+              open(f"clips/{i}", "wb").write(data)
               print(i, t, len(data)); time.sleep(5)
           PY
       - name: Sheets
         if: inputs.mode == 'sheets'
         run: |
-          for f in src/*; do ffmpeg -loglevel error -i $f -vf "fps=1/4,scale=320:-2,drawtext=text='%{pts\:hms}':x=6:y=6:fontsize=20:fontcolor=yellow:box=1:boxcolor=black,tile=6x5" -frames:v 1 out/sheet-$(basename $f).jpg; done
+          for f in clips/*; do ffmpeg -loglevel error -an -i $f -vf "fps=1/4,scale=320:-2,drawtext=text='%{pts\:hms}':x=6:y=6:fontsize=20:fontcolor=yellow:box=1:boxcolor=black,tile=6x5" -frames:v 1 out/sheet-$(basename $f).jpg; done
       - uses: actions/upload-artifact@v4
         if: inputs.mode == 'sheets'
         with: { name: sheets, path: out }
@@ -55,7 +55,7 @@ jobs:
           files = [l.strip() for l in open(".github/demo-media.txt") if l.strip() and not l.startswith("#")]
           for c in os.environ["CUTS"].split(";"):
               name, idx, start, secs = c.split("|")
-              subprocess.run(["ffmpeg","-loglevel","error","-ss",start,"-t",secs,"-i",f"src/{idx}","-an","-vf","scale=-2:720,fps=30",
+              subprocess.run(["ffmpeg","-loglevel","error","-ss",start,"-t",secs,"-i",f"clips/{idx}","-an","-vf","scale=-2:720,fps=30",
                   "-c:v","libx264","-profile:v","high","-crf","24","-preset","slow","-pix_fmt","yuv420p","-movflags","+faststart",f"out/{name}.mp4"], check=True)
           PY
           ls -la out

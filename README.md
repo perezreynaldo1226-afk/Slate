@@ -1,10 +1,19 @@
+<p align="center"><img src="docs/img/hero.png" alt="Slate on iPhone: Tonight, Bets and the player"></p>
+
+<p align="center">
+  <a href="../../releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/perezreynaldo1226-afk/Slate?label=download&color=0A84FF"></a>
+  <img alt="iOS 16+" src="https://img.shields.io/badge/iOS-16%2B-111?logo=apple">
+  <img alt="macOS" src="https://img.shields.io/badge/macOS-native-111?logo=apple">
+  <img alt="Free" src="https://img.shields.io/badge/price-free-3DDC84">
+</p>
+
 # Slate
 
 **A fast, good-looking IPTV player for iPhone and Mac, built for watching live sports.**
 
 Slate does not come with any channels. You bring your own IPTV service (an M3U playlist link, or the Xtream username and password your provider gave you) and Slate makes it nice to watch.
 
-<p align="center"><img src="ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="120" alt="Slate icon"></p>
+<p align="center"><img src="docs/img/screens.png" alt="Tonight, Player, Channels and Bets screens"></p>
 
 ## What it does
 
@@ -21,6 +30,9 @@ Slate does not come with any channels. You bring your own IPTV service (an M3U p
 
 **Mac**
 - One big screen plus three small ones, live scores, a guide, and keyboard control. It's built on Apple's own video engine, so there's nothing extra to install.
+
+<p align="center"><img src="docs/img/player.png" width="300" alt="The player with a live score and open bets"></p>
+<p align="center"><sub>The player: the game on top, a spoiler-safe score, and your open bets. Tap <b>Watch</b> on any leg to jump to that game.</sub></p>
 
 ## Get it on your iPhone
 
@@ -62,5 +74,11 @@ cd ios && xcodegen generate && open Slate.xcodeproj
 
 ## Good to know
 
+- Team logos are off by default. Slate shows short team and channel initials instead.
+
 - Most IPTV providers limit how many streams can play at once. If a pick in the switcher says **Not loading**, you've probably hit your plan's limit. Remove a pick or upgrade your plan.
 - Only use Slate with a service you're allowed to watch.
+
+## About the screenshots
+
+The screenshots come from Slate's built-in demo mode (`-demo tonight|channels|bets|player`), which a [GitHub workflow](.github/workflows/screens.yml) runs in the iOS Simulator. The teams, scores, channels and bets are all made up. The video is free, openly licensed test footage: *Big Buck Bunny*, *Sintel* and *Tears of Steel* © Blender Foundation ([CC BY](https://creativecommons.org/licenses/by/3.0/)), plus Apple's HLS sample stream.

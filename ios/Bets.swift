@@ -50,7 +50,7 @@ final class BetCard: Card {
         switch b.done {
         case "won"?: right = pill("WON", fg: S.green, bg: S.green.withAlphaComponent(0.16))
         case "lost"?: right = pill("LOST", fg: S.live, bg: S.live.withAlphaComponent(0.16))
-        case let d?: right = tag(d.uppercased(), fg: S.dim, bg: S.well)
+        case let d?: right = pill(d.uppercased(), fg: S.dim, bg: S.well)
         case nil: right = label("\(b.won)/\(b.n)", S.mono(16, .bold), b.lost > 0 ? S.live : S.ink)
         }
         stack.addArrangedSubview(hstack([head, UIView(), right], 8, align: .top))

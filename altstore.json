@@ -19,14 +19,14 @@
       "version": "1.0",
       "versionDate": "2026-12-01",
       "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.0/Slate.ipa",
-      "size": 588541,
+      "size": 588547,
       "versions": [
         {
           "version": "1.0",
           "buildVersion": "1",
           "date": "2026-12-01",
           "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.0/Slate.ipa",
-          "size": 588541,
+          "size": 588547,
           "minOSVersion": "16.0",
           "localizedDescription": "First release."
         }

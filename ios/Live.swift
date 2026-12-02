@@ -69,7 +69,7 @@ enum Live {
     private static func activity() {
         let running = Activity<SlateActivity>.activities
         guard Prefs.liveScore, ActivityAuthorizationInfo().areActivitiesEnabled, let s = Switcher.current, let g = s.game else {
-            for a in running { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+            for a in running { Task { await a.end(dismissalPolicy: .immediate) } }
             return
         }
         let m = g.match
@@ -80,10 +80,10 @@ enum Live {
                                                status: g.statusText, channel: s.channel.name, legs: legText)
         let attrs = SlateActivity(away: g.nickAway, home: g.nickHome)
         if let a = running.first(where: { $0.attributes.away == attrs.away && $0.attributes.home == attrs.home }) {
-            for o in running where o.id != a.id { Task { await o.end(nil, dismissalPolicy: .immediate) } }
+            for o in running where o.id != a.id { Task { await o.end(dismissalPolicy: .immediate) } }
             if a.contentState != state { Task { await a.update(using: state) } }
         } else {
-            for o in running { Task { await o.end(nil, dismissalPolicy: .immediate) } }
+            for o in running { Task { await o.end(dismissalPolicy: .immediate) } }
             _ = try? Activity.request(attributes: attrs, contentState: state, pushType: nil)
         }
     }

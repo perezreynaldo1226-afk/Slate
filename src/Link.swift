@@ -23,13 +23,13 @@ enum Link {
         root = r
         let p = NWParameters.tcp
         p.allowLocalEndpointReuse = true
-        guard let l = try? NWListener(using: p, on: port) else { return }
+        guard let l = try? NWListener(using: p, on: port) else { NSLog("SlateLink: no listener"); return }
         l.service = NWListener.Service(name: "Slate", type: "_slate._tcp")
         l.newConnectionHandler = { c in
             c.start(queue: .main)
             read(c, Data())
         }
-        l.stateUpdateHandler = { s in if case .failed = s { l.cancel(); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { start(r) } } }
+        l.stateUpdateHandler = { s in NSLog("SlateLink listener \(s)"); if case .failed = s { l.cancel(); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { start(r) } } }
         l.start(queue: .main)
         listener = l
     }

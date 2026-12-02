@@ -51,7 +51,7 @@ func section(_ text: String) -> UILabel {
 }
 
 /// A rounded dark card holding a vertical stack.
-final class Card: UIView {
+class Card: UIView {
     let stack = vstack([], 10)
     init(padding: CGFloat = 14, radius: CGFloat = 18) {
         super.init(frame: .zero)
@@ -158,7 +158,7 @@ final class Logo: UIView {
 }
 
 /// Tag like LIVE / WON.
-func tag(_ text: String, fg: UIColor, bg: UIColor) -> UILabel {
+func pill(_ text: String, fg: UIColor, bg: UIColor) -> UILabel {
     let l = PaddedLabel(); l.text = text; l.font = S.font(11, .heavy); l.textColor = fg; l.backgroundColor = bg
     l.layer.cornerRadius = 5; l.clipsToBounds = true
     l.setContentHuggingPriority(.required, for: .horizontal)

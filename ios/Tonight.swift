@@ -102,7 +102,7 @@ final class TonightVC: PageVC {
         let shade = GradientView(); shade.isUserInteractionEnabled = false; shade.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(shade)
 
-        let liveTag = tag("LIVE", fg: .white, bg: S.live)
+        let liveTag = pill("LIVE", fg: .white, bg: S.live)
         let status = label(g.statusText, S.font(13, .semibold), .white)
         let teams = label(g.matchup, S.font(22, .bold), .white, lines: 2)
         let score = label(g.scoreLine ?? (g.channels.first?.name ?? ""), S.mono(17, .bold), S.ink2)
@@ -171,8 +171,8 @@ final class TonightVC: PageVC {
         let sub = label([g.scoreLine, isLive ? g.statusText : timeText(g.kickoff), g.channels.first?.name].compactMap { $0 }.joined(separator: " · "), S.font(13), isLive ? S.ink2 : S.dim)
         let bets = DeVig.bets(for: g)
         var right: [UIView] = []
-        if !bets.isEmpty { right.append(tag("\(bets.count) BET\(bets.count == 1 ? "" : "S")", fg: S.amber, bg: UIColor(argb: 0x33FFB547))) }
-        if isLive && Scores.close(g) { right.append(tag("CLOSE", fg: .white, bg: S.live)) }
+        if !bets.isEmpty { right.append(pill("\(bets.count) BET\(bets.count == 1 ? "" : "S")", fg: S.amber, bg: UIColor(argb: 0x33FFB547))) }
+        if isLive && Scores.close(g) { right.append(pill("CLOSE", fg: .white, bg: S.live)) }
         let body = hstack([logos, vstack([title, sub], 2), UIView()] + right, 12)
         let b = RowButton(body, insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 52))
         b.tap = { [weak self] in self?.watch(g) }

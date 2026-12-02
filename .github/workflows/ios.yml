@@ -21,8 +21,8 @@ jobs:
           set -o pipefail
           xcodebuild -project Slate.xcodeproj -scheme Slate -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee build.log | grep -E "error:|warning: unre|BUILD" || true
-          test -d build/Build/Products/Release-iphoneos/Slate.app
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; exit 1; }
+          test -f build/Build/Products/Release-iphoneos/Slate.app/Slate
       - name: Package
         working-directory: ios
         run: |

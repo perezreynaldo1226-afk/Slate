@@ -11,24 +11,24 @@
       "bundleIdentifier": "app.slate.phone",
       "developerName": "Slate",
       "subtitle": "IPTV for live sports",
-      "localizedDescription": "Bring your own IPTV service. Live games with scores, a 4-game switcher, picture-in-picture, a Home Screen widget and the live score on the Lock Screen. Optional DeVig bets.",
+      "localizedDescription": "Logos off by default. Better bet card and channel initials.",
       "iconURL": "https://raw.githubusercontent.com/perezreynaldo1226-afk/Slate/main/ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "#0A84FF",
       "category": "entertainment",
       "screenshotURLs": [],
-      "version": "1.0",
+      "version": "1.1",
       "versionDate": "2026-12-01",
-      "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.0/Slate.ipa",
-      "size": 588547,
+      "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.1/Slate.ipa",
+      "size": 597724,
       "versions": [
         {
-          "version": "1.0",
+          "version": "1.1",
           "buildVersion": "1",
           "date": "2026-12-01",
-          "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.0/Slate.ipa",
-          "size": 588547,
+          "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.1/Slate.ipa",
+          "size": 597724,
           "minOSVersion": "16.0",
-          "localizedDescription": "First release."
+          "localizedDescription": "Logos off by default. Better bet card and channel initials."
         }
       ],
       "appPermissions": {

@@ -16,7 +16,7 @@ enum Images {
     private static var posted = false
 
     static func get(_ url: String?) -> NSImage? {
-        guard let url, !url.isEmpty, url.hasPrefix("http") else { return nil }
+        guard Logos.on, let url, !url.isEmpty, url.hasPrefix("http") else { return nil }
         if let i = mem[url] { return i }
         if failed.contains(url) || pending.contains(url) { return nil }
         let key = SHA256.hash(data: Data(url.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)
@@ -42,5 +42,22 @@ enum Images {
             }
         }.resume()
         return nil
+    }
+}
+
+/// Team and channel logos are off unless someone turns them on on purpose: 5 quick taps/clicks on a hidden spot
+/// (iPhone: the version line at the bottom of More; Mac: the Settings row in the sidebar).
+enum Logos {
+    static var on: Bool { UserDefaults.standard.bool(forKey: "showLogos") }
+    private static var taps: [Date] = []
+    /// Call on each tap. Returns the new state on the 5th quick tap, nil otherwise.
+    static func tap() -> Bool? {
+        let now = Date()
+        taps = taps.filter { now.timeIntervalSince($0) < 3 } + [now]
+        guard taps.count >= 5 else { return nil }
+        taps = []
+        UserDefaults.standard.set(!on, forKey: "showLogos")
+        NotificationCenter.default.post(name: Images.loaded, object: nil)
+        return on
     }
 }

@@ -22,7 +22,13 @@ enum DeVig {
         get { Secrets.get("devig_code") ?? "" }
         set { Secrets.set("devig_code", newValue.lowercased().filter { $0.isLetter || $0.isNumber }); bets = []; games = []; error = nil; post(); start() }
     }
-    static var linked: Bool { !code.isEmpty }
+    static var linked: Bool { demo || !code.isEmpty }
+    private static var demo = false
+    /// Screenshot mode (Demo.swift): a fixed feed, nothing fetched.
+    static func loadDemo(_ d: Data) {
+        guard let f = try? JSONDecoder().decode(Feed.self, from: d) else { return }
+        demo = true; games = f.games ?? []; bets = f.bets ?? []; post()
+    }
     static var open: [Bet] { bets.filter { $0.done == nil } }
     static var settled: [Bet] { bets.filter { $0.done != nil } }
     static var anyLive: Bool { games.contains { $0.state == "in" && ($0.mine ?? 0) > 0 } }
@@ -32,7 +38,7 @@ enum DeVig {
     static func stop() { timer?.invalidate() }
 
     static func poll() {
-        guard linked, let u = URL(string: feedURL + code) else { return }
+        guard !demo, linked, let u = URL(string: feedURL + code) else { return }
         var r = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
         r.setValue("Slate", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: r) { d, resp, _ in

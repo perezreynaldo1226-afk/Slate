@@ -150,7 +150,10 @@ final class Sidebar: NSView {
         if seg.indices.contains(where: { seg[$0].contains(p) }), let i = seg.firstIndex(where: { $0.contains(p) }) {
             root.setMode(i == 0 ? .sports : .tv); return
         }
-        if settingsRect.contains(p) { root.settings(); return }
+        if settingsRect.contains(p) {
+            if let on = Logos.tap() { root.sheet.close(); root.toast(on ? "Logos on" : "Logos off"); return }
+            root.settings(); return
+        }
         guard let r = rows.first(where: { $0.0.contains(p) })?.1 else { return }
         switch r.id {
         case "tonight": root.sport = nil; root.show(.tonight)

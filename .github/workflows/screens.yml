@@ -1,0 +1,33 @@
+name: Screenshots
+on: workflow_dispatch
+jobs:
+  shots:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          xcodegen generate
+          xcodebuild -project Slate.xcodeproj -scheme Slate -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
+            || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
+      - name: Take screenshots
+        working-directory: ios
+        run: |
+          DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7] Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          echo "device $DEV"
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl ui "$DEV" appearance dark
+          xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --dataNetwork wifi
+          xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/Slate.app
+          mkdir -p shots
+          for s in tonight channels bets player; do
+            xcrun simctl launch --terminate-running-process "$DEV" app.slate.phone -demo $s
+            sleep 25
+            xcrun simctl io "$DEV" screenshot shots/$s.png
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: screens, path: ios/shots }

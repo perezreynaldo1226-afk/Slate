@@ -7,8 +7,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
         try? AVAudioSession.sharedInstance().setActive(true)
         Switcher.setup()
-        if Playlist.link != nil { Library.start(file: nil) }
-        DeVig.start()
+        if Demo.on { Demo.load() } else {
+            if Playlist.link != nil { Library.start(file: nil) }
+            DeVig.start()
+        }
         if MacLink.paired { MacLink.start() }
         Live.start()
         return true
@@ -25,12 +27,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let w = UIWindow(windowScene: ws)
         w.overrideUserInterfaceStyle = .dark
         w.tintColor = S.accent
-        w.rootViewController = Playlist.link == nil ? UINavigationController(rootViewController: SetupVC()) : Tabs()
+        w.rootViewController = Demo.on || Playlist.link != nil ? Tabs() : UINavigationController(rootViewController: SetupVC())
         w.makeKeyAndVisible()
+        if Demo.on, let t = w.rootViewController as? Tabs { Demo.go(t) }
         window = w
     }
     func sceneDidEnterBackground(_ scene: UIScene) { Switcher.enteredBackground(pip: PlayerVC.shared?.pipActive ?? false) }
-    func sceneWillEnterForeground(_ scene: UIScene) { Switcher.enteredForeground(); DeVig.start() }
+    func sceneWillEnterForeground(_ scene: UIScene) { Switcher.enteredForeground(); if !Demo.on { DeVig.start() } }
 
     static func showTabs() {
         guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first }).first else { return }
@@ -63,7 +66,7 @@ final class Tabs: UITabBarController {
     /// Opens back to where you were: your picks come back warm, on screen you see the bar to tap back in.
     private func restore() {
         let urls = Prefs.lastWatched
-        guard !urls.isEmpty else { return }
+        guard !urls.isEmpty, !Demo.on else { return }
         var tries = 0
         func go() {
             let chans = urls.compactMap { u in Playlist.channels.first { $0.url == u } }

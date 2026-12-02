@@ -48,8 +48,19 @@ final class MoreVC: PageVC {
                         info("Gestures", "Swipe sideways to flip picks, down to close. Double-tap the edges for ±10 s, pinch for fill / fit. Full screen: slide the left edge for brightness, right edge for volume.")])
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let foot = label("Slate \(v) for iPhone", S.font(12), S.faint); foot.textAlignment = .center
+        foot.isUserInteractionEnabled = true
+        foot.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(footTap)))
         gap(10); stack.addArrangedSubview(foot)
         gap(Switcher.current != nil ? 70 : 0)
+    }
+
+    /// Hidden: 5 quick taps on the version line turn team and channel logos on or off.
+    @objc private func footTap() {
+        guard let on = Logos.tap() else { return }
+        Haptic.thump()
+        let a = UIAlertController(title: on ? "Logos on" : "Logos off", message: nil, preferredStyle: .alert)
+        present(a, animated: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { a.dismiss(animated: true) }
     }
 
     static func askCode(_ vc: UIViewController) {

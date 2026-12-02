@@ -10,20 +10,16 @@ enum Demo {
     }()
     static var on: Bool { screen != nil }
 
-    // Free test streams (Blender Foundation open movies, CC BY; Apple's HLS sample).
-    private static let streams = [
-        "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
-        "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
-        "https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8",
-        "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8",
-    ]
+    // Free sports clips cut from Wikimedia Commons (sources and licenses: .github/demo-media.txt), built by the demo-media workflow.
+    private static let media = "https://github.com/perezreynaldo1226-afk/Slate/releases/download/demo-media/"
+    private static let streams = ["basketball", "rugby", "soccer", "touch"].map { media + $0 + ".mp4" }
 
     private struct G { let sport, league, away, aShort, home, hShort, as_, hs, detail: String; let ch: Int; let liveMin: Int }
     private static let games: [G] = [
         G(sport: "Basketball", league: "Demo League", away: "Harbor City Hawks", aShort: "HCH", home: "Ridgeline Bears", hShort: "RDB", as_: "88", hs: "91", detail: "4th · 3:12", ch: 0, liveMin: -95),
         G(sport: "Football", league: "Demo League", away: "Coastal Pilots", aShort: "CSP", home: "Iron Valley Miners", hShort: "IVM", as_: "17", hs: "20", detail: "3rd · 8:40", ch: 1, liveMin: -80),
         G(sport: "Soccer", league: "Demo Cup", away: "Northgate FC", aShort: "NGT", home: "Lakeside United", hShort: "LKU", as_: "1", hs: "1", detail: "67'", ch: 2, liveMin: -70),
-        G(sport: "Basketball", league: "Demo League", away: "Summit Peaks", aShort: "SUM", home: "Bayview Tides", hShort: "BAY", as_: "54", hs: "49", detail: "2nd · 1:05", ch: 3, liveMin: -50),
+        G(sport: "Rugby", league: "Demo League", away: "Summit Peaks", aShort: "SUM", home: "Bayview Tides", hShort: "BAY", as_: "24", hs: "19", detail: "2nd half · 61'", ch: 3, liveMin: -50),
         G(sport: "Football", league: "Demo League", away: "Prairie Storm", aShort: "PRS", home: "Granite Rams", hShort: "GRR", as_: "", hs: "", detail: "", ch: 4, liveMin: 75),
         G(sport: "Soccer", league: "Demo Cup", away: "Westbrook Rovers", aShort: "WBR", home: "Old Mill Athletic", hShort: "OMA", as_: "", hs: "", detail: "", ch: 5, liveMin: 140),
     ]
@@ -54,7 +50,7 @@ enum Demo {
         {"games":[
           {"key":"g1","sport":"basketball","away":"Harbor City Hawks","home":"Ridgeline Bears","as":88,"hs":91,"state":"in","detail":"4th · 3:12","mine":2},
           {"key":"g2","sport":"football","away":"Coastal Pilots","home":"Iron Valley Miners","as":17,"hs":20,"state":"in","detail":"3rd · 8:40","mine":1},
-          {"key":"g4","sport":"basketball","away":"Summit Peaks","home":"Bayview Tides","as":54,"hs":49,"state":"in","detail":"2nd · 1:05","mine":1}],
+          {"key":"g4","sport":"rugby","away":"Summit Peaks","home":"Bayview Tides","as":24,"hs":19,"state":"in","detail":"2nd half · 61'","mine":1}],
          "bets":[
           {"id":"b1","label":"3-leg parlay","stake":10,"pays":64.5,"n":3,"won":1,"lost":0,"legs":[
             {"label":"Ridgeline Bears ML","kind":"ml","game":"g1","state":"live","note":"Up 3 · 4th"},

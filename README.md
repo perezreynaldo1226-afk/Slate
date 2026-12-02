@@ -81,4 +81,4 @@ cd ios && xcodegen generate && open Slate.xcodeproj
 
 ## About the screenshots
 
-The screenshots come from Slate's built-in demo mode (`-demo tonight|channels|bets|player`), which a [GitHub workflow](.github/workflows/screens.yml) runs in the iOS Simulator. The teams, scores, channels and bets are all made up. The video is free, openly licensed test footage: *Big Buck Bunny*, *Sintel* and *Tears of Steel* © Blender Foundation ([CC BY](https://creativecommons.org/licenses/by/3.0/)), plus Apple's HLS sample stream.
+The screenshots come from Slate's built-in demo mode (`-demo tonight|channels|bets|player`), which a [GitHub workflow](.github/workflows/screens.yml) runs in the iOS Simulator. The teams, scores, channels and bets are all made up. The video is short, freely licensed clips of amateur games from [Wikimedia Commons](https://commons.wikimedia.org): a public-domain U.S. Navy basketball game, touch rugby by The University of Auckland (CC BY 2.5), rugby by Txo (CC BY-SA 4.0) and amateur soccer from above by Maximilian Schönherr (CC BY-SA 4.0). The clips are only cut, cropped and looped. Full sources are in [.github/demo-media.txt](.github/demo-media.txt).

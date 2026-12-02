@@ -1,7 +1,14 @@
-# Wikimedia Commons sources for demo clips (index = line order). Licenses noted.
+# Wikimedia Commons sources for the demo clips (line order = index used by .github/workflows/demo-media.yml).
+# Clips are cut, cropped and looped; no other changes.
 File:NSF Diego Garcia hosts basketball game (989713).webm
+#   by U.S. Navy video by Seaman Latifah Choice · Public domain · https://commons.wikimedia.org/wiki/File%3ANSF_Diego_Garcia_hosts_basketball_game_%28989713%29.webm
 File:Amateurfußball Torschuss von oben.webm
+#   by Maximilian Schönherr · CC BY-SA 4.0 · https://commons.wikimedia.org/wiki/File%3AAmateurfu%C3%9Fball_Torschuss_von_oben.webm
 File:2017-Interfaculty-Touch-Rugby-Tournament 1080p-Nueva Zelanda.webm
+#   by The University of Auckland · CC BY 2.5 · https://commons.wikimedia.org/wiki/File%3A2017-Interfaculty-Touch-Rugby-Tournament_1080p-Nueva_Zelanda.webm
 File:Beach volleyball in slow motion, 8 times slower.webm
+#   by Alexis Jazz · CC BY 4.0 · https://commons.wikimedia.org/wiki/File%3ABeach_volleyball_in_slow_motion%2C_8_times_slower.webm
 File:France - USA, hockey, Montrouge 21 juin 2017 - 08.ogv
+#   by Shev123 · CC0 · https://commons.wikimedia.org/wiki/File%3AFrance_-_USA%2C_hockey%2C_Montrouge_21_juin_2017_-_08.ogv
 File:Durango Rugby Taldea jugando vídeo.ogv
+#   by Txo · CC BY-SA 4.0 · https://commons.wikimedia.org/wiki/File%3ADurango_Rugby_Taldea_jugando_v%C3%ADdeo.ogv

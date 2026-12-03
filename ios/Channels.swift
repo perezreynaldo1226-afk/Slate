@@ -184,17 +184,17 @@ final class ChannelCell: UITableViewCell {
 final class GameCell: UITableViewCell {
     private let a = Logo(size: CGSize(width: 30, height: 30), round: true), h = Logo(size: CGSize(width: 30, height: 30), round: true)
     private let title = label("", S.font(16, .semibold)), sub = label("", S.font(13), S.dim)
-    private let tag = UILabel()
+    private let badge = UILabel()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = S.bg
         selectedBackgroundView = { let v = UIView(); v.backgroundColor = S.cardHi; return v }()
-        tag.font = S.font(11, .heavy); tag.textAlignment = .center; tag.layer.cornerRadius = 6; tag.clipsToBounds = true
-        tag.widthAnchor.constraint(equalToConstant: 44).isActive = true; tag.heightAnchor.constraint(equalToConstant: 20).isActive = true
-        tag.setContentHuggingPriority(.required, for: .horizontal)
+        badge.font = S.font(11, .heavy); badge.textAlignment = .center; badge.layer.cornerRadius = 6; badge.clipsToBounds = true
+        badge.widthAnchor.constraint(equalToConstant: 44).isActive = true; badge.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        badge.setContentHuggingPriority(.required, for: .horizontal)
         let logos = hstack([a, h], -6); logos.widthAnchor.constraint(equalToConstant: 52).isActive = true
-        let row = hstack([logos, vstack([title, sub], 2), tag], 12)
+        let row = hstack([logos, vstack([title, sub], 2), badge], 12)
         row.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(row)
         NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16), row.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
@@ -208,10 +208,10 @@ final class GameCell: UITableViewCell {
         title.text = g.matchup
         sub.text = [g.scoreLine, live ? g.statusText : nil, g.channels.first?.name].compactMap { $0 }.joined(separator: " · ")
         let picked = Switcher.slots.contains { s in g.channels.contains { $0 == s.channel } }
-        if picked { tag.text = "ON"; tag.textColor = S.green; tag.backgroundColor = S.green.withAlphaComponent(0.18) }
-        else if live { tag.text = "LIVE"; tag.textColor = .white; tag.backgroundColor = S.live }
-        else { tag.text = timeText(g.kickoff); tag.textColor = S.ink2; tag.backgroundColor = S.card; tag.font = S.font(11, .bold) }
-        if picked || live { tag.font = S.font(11, .heavy) }
+        if picked { badge.text = "ON"; badge.textColor = S.green; badge.backgroundColor = S.green.withAlphaComponent(0.18) }
+        else if live { badge.text = "LIVE"; badge.textColor = .white; badge.backgroundColor = S.live }
+        else { badge.text = timeText(g.kickoff); badge.textColor = S.ink2; badge.backgroundColor = S.card; badge.font = S.font(11, .bold) }
+        if picked || live { badge.font = S.font(11, .heavy) }
         accessibilityLabel = "\(g.matchup), \(sub.text ?? "")"
     }
 }

@@ -230,11 +230,15 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         let dbl = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:))); dbl.numberOfTapsRequired = 2
         tap.require(toFail: dbl)
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:))); pan.delegate = self
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
-        [tap, dbl, pan, pinch].forEach { controls.addGestureRecognizer($0) }
+        // On the whole screen, not on `controls`: once the controls fade to alpha 0, UIKit stops sending them touches,
+        // so a tap could never bring them back. Only touches over the video count, and buttons keep their own taps.
+        [tap, dbl, pan, pinch].forEach { $0.delegate = self; view.addGestureRecognizer($0) }
     }
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool { !(t.view is UIControl) }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool {
+        !(t.view is UIControl) && video.frame.contains(t.location(in: view))
+    }
 
     @objc private func tapped(_ g: UITapGestureRecognizer) { toggleControls() }
 

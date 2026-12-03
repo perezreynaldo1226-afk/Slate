@@ -184,14 +184,15 @@ final class ChannelCell: UITableViewCell {
 final class GameCell: UITableViewCell {
     private let a = Logo(size: CGSize(width: 30, height: 30), round: true), h = Logo(size: CGSize(width: 30, height: 30), round: true)
     private let title = label("", S.font(16, .semibold)), sub = label("", S.font(13), S.dim)
-    private let badge = UILabel()
+    private let badge = PaddedLabel()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = S.bg
         selectedBackgroundView = { let v = UIView(); v.backgroundColor = S.cardHi; return v }()
         badge.font = S.font(11, .heavy); badge.textAlignment = .center; badge.layer.cornerRadius = 6; badge.clipsToBounds = true
-        badge.widthAnchor.constraint(equalToConstant: 44).isActive = true; badge.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        badge.inset = UIEdgeInsets(top: 0, left: 8, bottom: 0, right: 8); badge.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        badge.setContentCompressionResistancePriority(.required, for: .horizontal); badge.heightAnchor.constraint(equalToConstant: 20).isActive = true
         badge.setContentHuggingPriority(.required, for: .horizontal)
         let logos = hstack([a, h], -6); logos.widthAnchor.constraint(equalToConstant: 52).isActive = true
         let row = hstack([logos, vstack([title, sub], 2), badge], 12)

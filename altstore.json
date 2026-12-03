@@ -16,11 +16,20 @@
       "tintColor": "#0A84FF",
       "category": "entertainment",
       "screenshotURLs": [],
-      "version": "1.2",
+      "version": "1.2.1",
       "versionDate": "2026-12-02",
-      "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.2/Slate.ipa",
-      "size": 608410,
+      "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.2.1/Slate.ipa",
+      "size": 608714,
       "versions": [
+        {
+          "version": "1.2.1",
+          "buildVersion": "4",
+          "date": "2026-12-02",
+          "downloadURL": "https://github.com/perezreynaldo1226-afk/Slate/releases/download/v1.2.1/Slate.ipa",
+          "size": 608714,
+          "minOSVersion": "16.0",
+          "localizedDescription": "Fix: tapping the video brings the player controls back after they hide."
+        },
         {
           "version": "1.2",
           "buildVersion": "3",

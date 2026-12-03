@@ -8,8 +8,10 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
     private var query = ""
     private var rows: [Channel] = []
     private var pending = false
-    /// Set when choosing a channel for a pick instead of watching it.
-    var onPick: ((Channel) -> Void)?
+    /// Set when choosing a channel for a pick instead of watching it. Then the list is split: games up top, all channels below.
+    var onPick: ((Channel, Game?) -> Void)?
+    private var games: [Game] = []
+    private var picking: Bool { onPick != nil }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -26,6 +28,8 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
         table.backgroundColor = S.bg; table.separatorColor = S.line
         table.dataSource = self; table.delegate = self
         table.register(ChannelCell.self, forCellReuseIdentifier: "c")
+        table.register(GameCell.self, forCellReuseIdentifier: "g")
+        table.sectionHeaderTopPadding = 0
         table.rowHeight = 64; table.keyboardDismissMode = .onDrag
         table.contentInset.bottom = 70
         table.translatesAutoresizingMaskIntoConstraints = false
@@ -62,8 +66,9 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
         case nil: base = Favorites.list + Playlist.channels.filter { !Favorites.has($0) }
         }
         rows = query.isEmpty ? base : Playlist.search(query, in: group == nil ? nil : base)
+        games = picking ? pickGames() : []
         table.reloadData()
-        if rows.isEmpty {
+        if rows.isEmpty && games.isEmpty {
             let l = label(Playlist.channels.isEmpty ? "Loading channels…" : group == "★" && query.isEmpty ? "No favorites yet.\nSwipe a channel left to star it." : "Nothing matches", S.font(15), S.dim, lines: 0)
             l.textAlignment = .center; table.backgroundView = l
         } else { table.backgroundView = nil }
@@ -75,25 +80,55 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
         query = q; reload()
     }
 
-    func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { rows.count }
+    /// Live games first (closest and most exciting on top), then ones starting in the next 3 hours. Search matches teams too.
+    private func pickGames() -> [Game] {
+        let now = nowMs(), q = query.lowercased()
+        let gs = Library.games.filter { !$0.replay && !$0.channels.isEmpty && ($0.live(now) || $0.start < now + 3 * 3_600_000) }
+            .filter { q.isEmpty || $0.matchup.lowercased().contains(q) || $0.nickAway.lowercased().contains(q) || $0.nickHome.lowercased().contains(q) }
+        let live = gs.filter { $0.live(now) }.sorted { Scores.excitement($0) < Scores.excitement($1) }
+        return live + gs.filter { !$0.live(now) }.sorted { $0.start < $1.start }
+    }
+
+    private func isGames(_ s: Int) -> Bool { picking && s == 0 && !games.isEmpty }
+    func numberOfSections(in t: UITableView) -> Int { picking && !games.isEmpty ? 2 : 1 }
+    func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { isGames(s) ? games.count : rows.count }
+    func tableView(_ t: UITableView, heightForHeaderInSection s: Int) -> CGFloat { numberOfSections(in: t) > 1 ? 40 : 0 }
+    func tableView(_ t: UITableView, viewForHeaderInSection s: Int) -> UIView? {
+        guard numberOfSections(in: t) > 1 else { return nil }
+        let live = games.filter { $0.live(nowMs()) }.count
+        let v = UIView(); v.backgroundColor = S.bg
+        let l = section(isGames(s) ? (live > 0 ? "Games · \(live) live" : "Games") : "All channels")
+        l.translatesAutoresizingMaskIntoConstraints = false; v.addSubview(l)
+        NSLayoutConstraint.activate([l.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16), l.bottomAnchor.constraint(equalTo: v.bottomAnchor, constant: -6)])
+        return v
+    }
+    func tableView(_ t: UITableView, heightForRowAt ip: IndexPath) -> CGFloat { isGames(ip.section) ? 66 : 64 }
     func tableView(_ t: UITableView, cellForRowAt ip: IndexPath) -> UITableViewCell {
+        if isGames(ip.section) {
+            let cell = t.dequeueReusableCell(withIdentifier: "g", for: ip) as! GameCell
+            cell.set(games[ip.row])
+            return cell
+        }
         let cell = t.dequeueReusableCell(withIdentifier: "c", for: ip) as! ChannelCell
         cell.set(rows[ip.row])
         return cell
     }
     func tableView(_ t: UITableView, didSelectRowAt ip: IndexPath) {
         t.deselectRow(at: ip, animated: true)
-        if let onPick { onPick(rows[ip.row]); return }
+        if isGames(ip.section) { let g = games[ip.row]; if let c = g.channels.first { onPick?(c, g) }; return }
+        if let onPick { onPick(rows[ip.row], nil); return }
         Switcher.play(rows[ip.row], game: nil)
         PlayerVC.open()
     }
     func tableView(_ t: UITableView, trailingSwipeActionsConfigurationForRowAt ip: IndexPath) -> UISwipeActionsConfiguration? {
+        if isGames(ip.section) { return nil }
         let c = rows[ip.row], on = Favorites.has(c)
         let a = UIContextualAction(style: .normal, title: on ? "Unstar" : "Star") { _, _, done in Favorites.toggle(c); Haptic.tick(); done(true) }
         a.backgroundColor = on ? S.faint : S.amber; a.image = icon(on ? "star.slash" : "star.fill", 16)
         return UISwipeActionsConfiguration(actions: [a])
     }
     func tableView(_ t: UITableView, contextMenuConfigurationForRowAt ip: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        if isGames(ip.section) { return nil }
         let c = rows[ip.row]
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
             UIMenu(children: [
@@ -142,5 +177,41 @@ final class ChannelCell: UITableViewCell {
         plus.setImage(icon(picked ? "checkmark.circle.fill" : "plus.circle", 22, .regular), for: .normal)
         plus.tintColor = picked ? S.green : S.dim
         plus.accessibilityLabel = picked ? "Remove from picks" : "Add to picks"
+    }
+}
+
+/// A matchup in the pick chooser: team badges, score or start time, and the channel it's on.
+final class GameCell: UITableViewCell {
+    private let a = Logo(size: CGSize(width: 30, height: 30), round: true), h = Logo(size: CGSize(width: 30, height: 30), round: true)
+    private let title = label("", S.font(16, .semibold)), sub = label("", S.font(13), S.dim)
+    private let tag = UILabel()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = S.bg
+        selectedBackgroundView = { let v = UIView(); v.backgroundColor = S.cardHi; return v }()
+        tag.font = S.font(11, .heavy); tag.textAlignment = .center; tag.layer.cornerRadius = 6; tag.clipsToBounds = true
+        tag.widthAnchor.constraint(equalToConstant: 44).isActive = true; tag.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        tag.setContentHuggingPriority(.required, for: .horizontal)
+        let logos = hstack([a, h], -6); logos.widthAnchor.constraint(equalToConstant: 52).isActive = true
+        let row = hstack([logos, vstack([title, sub], 2), tag], 12)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(row)
+        NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16), row.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+                                     row.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func set(_ g: Game) {
+        let live = g.live(nowMs())
+        a.set(g.awayLogo, fallback: g.awayShort); h.set(g.homeLogo, fallback: g.homeShort)
+        title.text = g.matchup
+        sub.text = [g.scoreLine, live ? g.statusText : nil, g.channels.first?.name].compactMap { $0 }.joined(separator: " · ")
+        let picked = Switcher.slots.contains { s in g.channels.contains { $0 == s.channel } }
+        if picked { tag.text = "ON"; tag.textColor = S.green; tag.backgroundColor = S.green.withAlphaComponent(0.18) }
+        else if live { tag.text = "LIVE"; tag.textColor = .white; tag.backgroundColor = S.live }
+        else { tag.text = timeText(g.kickoff); tag.textColor = S.ink2; tag.backgroundColor = S.card; tag.font = S.font(11, .bold) }
+        if picked || live { tag.font = S.font(11, .heavy) }
+        accessibilityLabel = "\(g.matchup), \(sub.text ?? "")"
     }
 }

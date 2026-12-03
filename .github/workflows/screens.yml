@@ -1,5 +1,8 @@
 name: Screenshots
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: 'screens to take', required: false, default: '' }
 jobs:
   shots:
     runs-on: macos-15
@@ -24,7 +27,7 @@ jobs:
           xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --dataNetwork wifi
           xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/Slate.app
           mkdir -p shots
-          for s in tonight channels bets player more setup; do
+          for s in ${{ inputs.only || 'tonight channels bets player more setup pick' }}; do
             xcrun simctl launch --terminate-running-process "$DEV" app.slate.phone -demo $s
             sleep 25
             xcrun simctl io "$DEV" screenshot shots/$s.png

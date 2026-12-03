@@ -420,8 +420,8 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
     func choose(_ slot: Int?) {
         let vc = ChannelsVC()
         vc.title = slot == nil ? "Add a pick" : "Replace pick \(slot! + 1)"
-        vc.onPick = { [weak self] c in
-            if let slot { Switcher.replace(slot, with: c, game: nil) } else { Switcher.add(c, game: nil) }
+        vc.onPick = { [weak self] c, g in
+            if let slot { Switcher.replace(slot, with: c, game: g) } else { Switcher.add(c, game: g) }
             Haptic.tick(); self?.dismiss(animated: true)
         }
         let nav = UINavigationController(rootViewController: vc)

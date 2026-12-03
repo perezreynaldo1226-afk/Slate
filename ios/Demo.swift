@@ -1,7 +1,7 @@
 import UIKit
 
 /// Screenshot mode for the README: made-up teams, free test video, no real logos or links.
-/// Launch with `-demo tonight|player|channels|bets|more|setup` (the CI screenshot job does this in the simulator).
+/// Launch with `-demo tonight|player|channels|bets|more|setup|pick` (the CI screenshot job does this in the simulator).
 enum Demo {
     static let screen: String? = {
         let a = ProcessInfo.processInfo.arguments
@@ -77,6 +77,12 @@ enum Demo {
             Switcher.add(gs[1].channels[0], game: gs[1])
             Switcher.add(gs[3].channels[0], game: gs[3])
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { PlayerVC.open() }
+        case "pick":
+            tabs.selectedIndex = 0
+            let gs = Library.games
+            Switcher.play(gs[0].channels[0], game: gs[0])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { PlayerVC.open() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { PlayerVC.shared?.choose(nil) }
         default: tabs.selectedIndex = 0
         }
     }

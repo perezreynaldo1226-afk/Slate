@@ -416,12 +416,12 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         var items: [UIView] = []
         for (i, s) in Switcher.slots.enumerated() {
             let on = i == Switcher.active
-            let n = label("\(i + 1)", S.font(12, .heavy), on ? S.bg : S.dim)
-            let t = label(s.game.map { "\($0.awayShort) @ \($0.homeShort)" } ?? s.channel.name, S.font(13, .semibold), on ? S.bg : S.ink)
-            let st = label(s.failed ? "Not loading" : (s.game?.scoreLine ?? (s.running ? (on ? "Watching" : "Warm") : "Paused")), S.font(11), on ? S.bg.withAlphaComponent(0.7) : (s.failed ? S.live : S.dim))
+            let n = label("\(i + 1)", S.font(12, .heavy), on ? UIColor.white : S.dim)
+            let t = label(s.game.map { "\($0.awayShort) @ \($0.homeShort)" } ?? s.channel.name, S.font(13, .semibold), on ? UIColor.white : S.ink)
+            let st = label(s.failed ? "Not loading" : (s.game?.scoreLine ?? (s.running ? (on ? "Watching" : "Warm") : "Paused")), S.font(11), on ? UIColor.white.withAlphaComponent(0.85) : (s.failed ? S.live : S.dim))
             let body = vstack([n, t, st], 2)
             let b = RowButton(body, insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 12))
-            b.backgroundColor = on ? S.ink : S.card; b.layer.cornerRadius = 14; b.layer.cornerCurve = .continuous
+            b.backgroundColor = on ? S.accent : S.card; b.layer.borderWidth = 1 / UIScreen.main.scale; b.layer.borderColor = S.line.cgColor; b.layer.cornerRadius = 14; b.layer.cornerCurve = .continuous
             b.tap = { Switcher.select(i) }
             b.accessibilityLabel = "Pick \(i + 1), \(t.text ?? "")"
             b.addInteraction(UIContextMenuInteraction(delegate: SlotMenu.shared))
@@ -430,7 +430,7 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         }
         if Switcher.slots.count < Switcher.max {
             let add = RowButton(vstack([UIImageView(image: icon("plus", 18)), label("Add", S.font(13, .semibold))], 4, align: .center), insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 12))
-            add.tintColor = S.ink; add.layer.cornerRadius = 14; add.layer.borderWidth = 1.5; add.layer.borderColor = S.faint.cgColor
+            add.tintColor = S.accent; add.layer.cornerRadius = 14; add.layer.borderWidth = 1.5; add.layer.borderColor = S.faint.cgColor
             add.tap = { [weak self] in self?.choose(nil) }
             add.accessibilityLabel = "Add a pick"
             items.append(add)

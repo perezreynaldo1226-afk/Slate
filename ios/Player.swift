@@ -169,7 +169,7 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         pauseB.tintColor = .white; pauseB.backgroundColor = UIColor(white: 1, alpha: 0.18); pauseB.layer.cornerRadius = 32
         pauseB.addAction(UIAction { [weak self] _ in Switcher.setPaused(!Switcher.paused); self?.showControls() }, for: .touchUpInside)
         back.tintColor = .white; back.setImage(icon("gobackward.10", 26), for: .normal); back.accessibilityLabel = "Back 10 seconds"
-        back.addAction(UIAction { [weak self] _ in Switcher.current?.skip(-10); self?.flash("−10 s") }, for: .touchUpInside)
+        back.addAction(UIAction { [weak self] _ in Switcher.current?.skip(-10) { ok in self?.flash(ok ? "Seeked" : "Rewind unavailable") } }, for: .touchUpInside)
         liveB.tintColor = .white; liveB.setTitle("Go live ›", for: .normal); liveB.titleLabel?.font = S.font(14, .bold)
         liveB.addAction(UIAction { [weak self] _ in Switcher.current?.goLive(); self?.flash("Live") }, for: .touchUpInside)
         let mid = hstack([back, pauseB, liveB], 48)
@@ -245,8 +245,8 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
     /// Double-tap the left or right edge: back / ahead 10 s.
     @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
         let x = g.location(in: controls).x, w = controls.bounds.width
-        if x < w * 0.35 { Switcher.current?.skip(-10); flash("−10 s") }
-        else if x > w * 0.65 { Switcher.current?.skip(10); flash("+10 s") }
+        if x < w * 0.35 { Switcher.current?.skip(-10) { [weak self] ok in self?.flash(ok ? "Seeked" : "Rewind unavailable") } }
+        else if x > w * 0.65 { Switcher.current?.skip(10) { [weak self] ok in self?.flash(ok ? "Seeked" : "Forward seek unavailable") } }
         else { toggleFill() }
     }
 

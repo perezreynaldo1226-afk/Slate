@@ -112,6 +112,7 @@ final class MultiView: NSView {
         zoomed = false
         applyFocus()
         if tiles.count == 1 { flashInfo() }
+        revealControls()
     }
 
     func stopAll() {
@@ -217,7 +218,7 @@ final class MultiView: NSView {
                     r = NSRect(x: bw + 2 * g, y: g + k * (sh + g), width: max(0, W - bw - 3 * g), height: sh)
                 }
             } else if n == 2 {
-                let g: CGFloat = 12, w = (W - 3 * g) / 2, h = w * 9 / 16
+                let g: CGFloat = 12, w = max(0, (W - 3 * g) / 2), h = min(w * 9 / 16, max(0, H - 2 * g))
                 r = NSRect(x: g + CGFloat(i) * (w + g), y: (H - h) / 2, width: w, height: h)
             } else {
                 let g: CGFloat = 12, w = (W - 3 * g) / 2, h = (H - 3 * g) / 2
@@ -313,6 +314,7 @@ final class MultiView: NSView {
         guard full, focus < tiles.count else { info.isHidden = true; return }
         let t = tiles[focus]
         info.channel = t.channel
+        info.matchup = Library.scoreLine(on: t.channel)
         info.stats = t.channel == nil ? "" : t.statsLine
         info.dot = t.dotColor
         info.hint = tiles.count > 1 ? "⏎ back to all \(tiles.count)    C pick a channel" : (zap.count > 1 ? "↑ ↓ change channel    C pick a channel    Esc back" : "C pick a channel    Esc back")
@@ -438,6 +440,7 @@ final class MultiView: NSView {
 /// Bottom info bar on a full-screen game, like the TV: logo, channel, LIVE + show, progress, up next; stats pill top-right.
 final class InfoBar: NSView {
     var channel: Channel?
+    var matchup: String?
     var stats = "", hint = "", dot = T.green
     override var isFlipped: Bool { true }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }
@@ -463,11 +466,11 @@ final class InfoBar: NSView {
         let now = nowMs()
         let nn = Library.epg.nowNext(c)
         var y = H - 190
-        text(c.name, T.f(34, .bold), .white, NSRect(x: x, y: y, width: w, height: 44)); y += 50
+        text(matchup ?? c.name, T.f(34, .bold), .white, NSRect(x: x, y: y, width: w, height: 44)); y += 50
         if let sh = nn?.now {
             rr(NSRect(x: x, y: y, width: 52, height: 26), 7, T.live)
             text("LIVE", T.f(14, .bold), .white, NSRect(x: x, y: y + 4, width: 52, height: 18), align: .center)
-            text(sh.title, T.f(22, .medium), .white, NSRect(x: x + 64, y: y, width: w - 64, height: 28)); y += 42
+            text(matchup == nil ? sh.title : c.name, T.f(22, .medium), .white, NSRect(x: x + 64, y: y, width: w - 64, height: 28)); y += 42
             let bw = min(400, w * 0.6)
             let p = CGFloat(now - sh.start) / CGFloat(max(1, sh.stop - sh.start))
             rr(NSRect(x: x, y: y + 6, width: bw, height: 5), 2.5, NSColor.white.withAlphaComponent(0.3))

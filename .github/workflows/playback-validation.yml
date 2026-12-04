@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test connection allocation
         run: |
-          swiftc ios/PlaybackPolicy.swift src/LinkHTTP.swift src/LinkEnrollment.swift src/LinkIdentity.swift src/LinkPairingPayload.swift src/LinkTrust.swift tests/main.swift -o /tmp/slate-policy-tests
+          swiftc ios/PlaybackPolicy.swift src/LinkHTTP.swift src/LinkEnrollment.swift src/LinkIdentity.swift src/LinkPairingPayload.swift src/LinkTrust.swift src/LinkCertificate.swift tests/main.swift -o /tmp/slate-policy-tests
           /tmp/slate-policy-tests
   ios:
     runs-on: macos-26

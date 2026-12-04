@@ -177,9 +177,15 @@ enum Secrets {
             if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data, let v = String(data: d, encoding: .utf8), !v.isEmpty { s[k] = v }
             else if let v = UserDefaults.standard.string(forKey: k), !v.isEmpty { s[k] = v }
             q.removeValue(forKey: kSecReturnData as String); q.removeValue(forKey: kSecMatchLimit as String)
-            if s[k] != nil, write(s) { SecItemDelete(q as CFDictionary); UserDefaults.standard.removeObject(forKey: k) }
+
         }
-        _ = write(s)
+        if write(s) {
+            for k in s.keys {
+                let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Slate", kSecAttrAccount as String: k]
+                SecItemDelete(q as CFDictionary)
+                UserDefaults.standard.removeObject(forKey: k)
+            }
+        }
         return s
     }
 

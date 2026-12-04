@@ -144,11 +144,11 @@ func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 // MARK: Slate (Mac redesign): graphite + amber; red only means live.
 
 enum S {
-    static let bg = NSColor(argb: 0xFF0B0C0F)
-    static let side = NSColor(argb: 0xFF111317)
-    static let card = NSColor(argb: 0xFF15171C)
-    static let cardHi = NSColor(argb: 0xFF1C1F25)
-    static let well = NSColor(argb: 0xFF1E2127)
+    static let bg = NSColor(argb: 0xFF090B10)
+    static let side = NSColor(argb: 0xFF10141C)
+    static let card = NSColor(argb: 0xFF151922)
+    static let cardHi = NSColor(argb: 0xFF202633)
+    static let well = NSColor(argb: 0xFF242A36)
     static let line = NSColor(argb: 0x14FFFFFF)
     static let ink = NSColor(argb: 0xFFF3F4F6)
     static let ink2 = NSColor(argb: 0xFFC9CDD4)
@@ -160,6 +160,7 @@ enum S {
     static func f(_ s: CGFloat, _ w: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: s, weight: w) }
     /// Digits that don't jiggle when a score changes.
     static func num(_ s: CGFloat, _ w: NSFont.Weight = .bold) -> NSFont { .monospacedDigitSystemFont(ofSize: s, weight: w) }
+    static let accent = NSColor(argb: 0xFF1675FF)
     static let sidebarW: CGFloat = 232
 }
 

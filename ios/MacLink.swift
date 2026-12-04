@@ -94,8 +94,13 @@ enum MacLink {
 
     static func askCode(done: @escaping (Bool) -> Void) { call("POST", "/pair", [:]) { code, _ in done(code == 200) } }
     static func pair(_ code: String, done: @escaping (Bool) -> Void) {
-        call("POST", "/pair", ["code": code]) { _, j in
-            if let t = j["token"] as? String { token = t; post(); done(true) } else { done(false) }
+        call("POST", "/pair", ["code": code]) { status, j in
+            guard status == 200 else { done(false); return }
+            if let t = j["token"] as? String, UUID(uuidString: t) != nil {
+                token = t
+                guard token == t else { done(false); return }
+                post(); done(true)
+            } else { done(false) }
         }
     }
     static func setup(done: @escaping (_ playlist: String?, _ epg: String?, _ devig: String?) -> Void) {
@@ -140,6 +145,7 @@ final class PairVC: PageVC, UITextFieldDelegate {
     private let spinner = UIActivityIndicatorView(style: .large)
     private let field = SetupVC.field("4-digit code")
     private var asked = false
+    private var pairing = false
     private var copying = false
     private var copied = false
     private lazy var retryCopy: UIButton = {
@@ -191,9 +197,11 @@ final class PairVC: PageVC, UITextFieldDelegate {
     }
 
     private func typed() {
-        guard let t = field.text, t.count == 4 else { return }
+        guard !pairing, let t = field.text, t.count == 4, t.utf8.allSatisfy({ (48...57).contains($0) }) else { return }
+        pairing = true; field.isEnabled = false
         MacLink.pair(t) { [weak self] ok in
             guard let self else { return }
+            self.pairing = false; self.field.isEnabled = true
             if ok { Haptic.thump(); self.done() } else { self.field.text = ""; self.sub.text = "That code didn't match. Check your Mac and try again."; self.sub.textColor = S.live }
         }
     }

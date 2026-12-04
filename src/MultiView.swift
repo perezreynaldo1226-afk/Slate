@@ -177,7 +177,7 @@ final class MultiView: NSView {
             }
             frames.append(r)
         }
-        for t in tiles { t.layer?.cornerRadius = full ? 0 : 10 }
+        for t in tiles { t.layer?.cornerRadius = full ? 0 : 14 }
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.18

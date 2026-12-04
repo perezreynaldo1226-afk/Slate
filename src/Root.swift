@@ -281,6 +281,7 @@ final class Root: NSView {
             .init(title: Loudness.label) { [weak self] in
                 if Loudness.supported { Loudness.on.toggle() }; self?.settings()
             },
+            .init(title: "Playback diagnostics") { [weak self] in self?.showPlaybackDiagnostics() },
             .init(title: "Provider connections: \(Pool.providerLimit)") { [weak self] in
                 let next = Pool.providerLimit % 8 + 1
                 guard next >= Pool.activeCount() else { self?.toast("Close active screens before lowering the limit"); return }
@@ -294,6 +295,25 @@ final class Root: NSView {
     }
 
     /// The TV code from DeVig on the phone (Profile → TV). Read-only access to open bets; kept on this Mac.
+    private func showPlaybackDiagnostics() {
+        var lines = ["Allocated players: \(Pool.open)/\(Pool.limit)", "Active players: \(Pool.activeCount())", "Mini-player: \(MiniPlayer.shared.hasStream ? "On" : "Off")"]
+        for (i, tile) in player.tiles.enumerated() {
+            let first = tile.firstFrame.map { String(format: "%.2f s", $0) } ?? "Unavailable"
+            lines.append("Screen \(i + 1): \(tile.health) · \(tile.res) · \(tile.fps) fps · \(String(format: "%.1f", tile.mbps)) Mbps · first picture \(first)")
+        }
+        let report = lines.joined(separator: "\n")
+        let a = NSAlert()
+        a.messageText = "Playback diagnostics"
+        a.informativeText = report
+        a.addButton(withTitle: "Done")
+        a.addButton(withTitle: "Copy report")
+        if a.runModal() == .alertSecondButtonReturn {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(report, forType: .string)
+        }
+        refocus()
+    }
+
     func askDeVigCode() {
         let a = NSAlert()
         a.messageText = "Link DeVig"

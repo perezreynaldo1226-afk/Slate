@@ -29,6 +29,7 @@ enum Link {
         l.service = NWListener.Service(name: "Slate", type: "_slate._tcp")
         l.newConnectionHandler = { c in
             c.start(queue: .main)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { c.cancel() }
             read(c, Data())
         }
         l.stateUpdateHandler = { s in NSLog("SlateLink listener \(s)"); if case .failed = s { l.cancel(); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { start(r) } } }
@@ -54,14 +55,14 @@ enum Link {
         guard let end = d.range(of: Data("\r\n\r\n".utf8)), let head = String(data: d[..<end.lowerBound], encoding: .utf8) else { return nil }
         let lines = head.components(separatedBy: "\r\n")
         let first = lines[0].split(separator: " ")
-        guard first.count >= 2 else { return nil }
+        guard first.count >= 2, !first[1].isEmpty, first[1].first == "/" else { return nil }
         var h: [String: String] = [:]
         for l in lines.dropFirst() { if let i = l.firstIndex(of: ":") { h[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces) } }
         let len = Int(h["content-length"] ?? "0") ?? 0
         let bodyData = d[end.upperBound...]
         guard len >= 0, len <= 65_536, bodyData.count >= len else { return nil }
         let body = (try? JSONSerialization.jsonObject(with: Data(bodyData.prefix(len)))) as? [String: Any] ?? [:]
-        return Request(method: String(first[0]), path: String(first[1].split(separator: "?")[0]), headers: h, body: body)
+        return Request(method: String(first[0]), path: String(first[1].split(separator: "?", omittingEmptySubsequences: false)[0]), headers: h, body: body)
     }
 
     private static func respond(_ c: NWConnection, _ r: (Int, [String: Any])) {
@@ -83,11 +84,15 @@ enum Link {
         guard let t = r.headers["x-slate-token"], tokens.contains(t) else { return (401, ["error": "pair first"]) }
 
         switch (r.method, r.path) {
+        case ("POST", "/unlink"):
+            tokens.remove(t)
+            UserDefaults.standard.set(Array(tokens), forKey: "link_tokens")
+            return (200, ["ok": true])
         case ("GET", "/setup"):
             return (200, ["playlist": Playlist.link ?? "", "epg": Secrets.get("epg_url") ?? "", "devig": DeVig.code])
         case ("GET", "/now"):
             let list = open ? player.channels.map { ["name": $0.name, "url": $0.url] } : []
-            return (200, ["open": open, "focus": player.focus, "playing": list])
+            return (200, ["open": open, "focus": player.focus, "playing": list, "connections": Pool.open, "connectionLimit": Pool.limit])
         case ("POST", "/play"):
             guard let url = r.body["url"] as? String, !url.isEmpty else { return (400, [:]) }
             let c = Playlist.channels.first { $0.url == url }
@@ -104,6 +109,7 @@ enum Link {
             case "mute": player.toggleMute()
             case "pause": player.togglePause()
             case "close": root.closePlayer()
+            case "handoff": root.closePlayer(); MiniPlayer.shared.stop(); Pool.drain()
             default: return (400, [:])
             }
             return (200, ["ok": true, "open": !player.isHidden, "focus": player.focus])

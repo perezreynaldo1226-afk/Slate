@@ -21,8 +21,14 @@ enum LinkCertificate {
     private static func time(_ date: Date) -> Data {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
         f.timeZone = TimeZone(secondsFromGMT: 0)
         f.dateFormat = "yyyyMMddHHmmss'Z'"
+        let year = Calendar(identifier: .gregorian).component(.year, from: date)
+        if (1950...2049).contains(year) {
+            f.dateFormat = "yyMMddHHmmss\u0027Z\u0027"
+            return der(0x17, Data(f.string(from: date).utf8))
+        }
         return der(0x18, Data(f.string(from: date).utf8))
     }
 

@@ -8,6 +8,9 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
     private var query = ""
     private var rows: [Channel] = []
     private var pending = false
+    private var chipGroups: [String] = []
+    private var chipsBuilt = false
+    private var searchWork: DispatchWorkItem?
     /// Set when choosing a channel for a pick instead of watching it. Then the list is split: games up top, all channels below.
     var onPick: ((Channel, Game?) -> Void)?
     private var games: [Game] = []
@@ -50,15 +53,23 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
     }
 
     private func reload() {
+        let names = Playlist.groups.map(\.name)
+        if !chipsBuilt || names != chipGroups {
+        chipGroups = names; chipsBuilt = true
         var list = [Chip("All", on: group == nil)]
         list[0].tap = { [weak self] in self?.group = nil; self?.reload() }
         let fav = Chip("★ Favorites", on: group == "★"); fav.tap = { [weak self] in self?.group = "★"; Haptic.tick(); self?.reload() }
         list.append(fav)
-        for g in Playlist.groups.prefix(60) {
+        for g in Playlist.groups {
             let c = Chip(g.name, on: group == g.name); c.tap = { [weak self] in self?.group = g.name; Haptic.tick(); self?.reload() }
             list.append(c)
         }
         chips.set(list)
+        }
+        for (i, view) in chips.stack.arrangedSubviews.enumerated() {
+            guard let chip = view as? Chip else { continue }
+            chip.on = i == 0 ? group == nil : i == 1 ? group == "★" : group == chipGroups[i - 2]
+        }
         let base: [Channel]
         switch group {
         case "★": base = Favorites.list
@@ -77,7 +88,11 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
     func updateSearchResults(for sc: UISearchController) {
         let q = sc.searchBar.text ?? ""
         guard q != query else { return }
-        query = q; reload()
+        searchWork?.cancel()
+        query = q
+        let work = DispatchWorkItem { [weak self] in self?.reload() }
+        searchWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
     /// Live games first (closest and most exciting on top), then ones starting in the next 3 hours. Search matches teams too.
@@ -128,7 +143,7 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
         return UISwipeActionsConfiguration(actions: [a])
     }
     func tableView(_ t: UITableView, contextMenuConfigurationForRowAt ip: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-        if isGames(ip.section) { return nil }
+        if isGames(ip.section) || picking { return nil }
         let c = rows[ip.row]
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
             UIMenu(children: [
@@ -157,7 +172,8 @@ final class ChannelCell: UITableViewCell {
             if let i = Switcher.slots.firstIndex(where: { $0.channel == c }) { Switcher.remove(i) } else { Switcher.add(c, game: nil) }
             Haptic.tick()
         }, for: .touchUpInside)
-        plus.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        plus.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        plus.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         let row = hstack([logo, vstack([hstack([name, star, UIView()], 5), now], 2), plus], 12)
         row.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(row)

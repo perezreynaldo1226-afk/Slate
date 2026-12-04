@@ -55,8 +55,6 @@ final class TonightVC: PageVC {
             return
         }
 
-        let heading = label("Game night.", S.font(34, .heavy), lines: 0)
-        stack.addArrangedSubview(heading)
         stack.addArrangedSubview(label("\(live.count) live · \(later.count) upcoming", S.font(15, .medium), S.dim))
         gap(6)
         if !sports.isEmpty {
@@ -76,7 +74,7 @@ final class TonightVC: PageVC {
         }
 
         if let top = live.first {
-            stack.addArrangedSubview(section("Featured live game"))
+            stack.addArrangedSubview(section("Featured"))
             stack.addArrangedSubview(hero(top))
         } else {
             stopPreview()
@@ -97,7 +95,7 @@ final class TonightVC: PageVC {
             stack.addArrangedSubview(c)
         }
         if !later.isEmpty {
-            gap(8); stack.addArrangedSubview(section("Later"))
+            gap(8); stack.addArrangedSubview(section("Upcoming · \(later.count)"))
             let c = Card(padding: 4); c.stack.spacing = 0
             for (i, g) in later.enumerated() { if i > 0 { c.stack.addArrangedSubview(divider()) }; c.stack.addArrangedSubview(row(g)) }
             stack.addArrangedSubview(c)
@@ -130,8 +128,8 @@ final class TonightVC: PageVC {
 
         let liveTag = pill("LIVE", fg: .white, bg: S.live)
         let status = label(g.statusText, S.font(13, .semibold), .white)
-        let teams = label(g.matchup, S.font(22, .bold), .white, lines: 2)
-        let score = label(g.scoreLine ?? (g.channels.first?.name ?? ""), S.mono(17, .bold), S.ink2)
+        let teams = label(g.matchup, S.font(24, .heavy), .white, lines: 2)
+        let score = label(g.scoreLine ?? (g.channels.first?.name ?? ""), S.mono(26, .heavy), S.ink)
         let bets = DeVig.bets(for: g)
         let betLine = label(bets.isEmpty ? "" : "\(bets.count) bet\(bets.count == 1 ? "" : "s") on this · " + bets.map { "\($0.won)/\($0.n)" }.joined(separator: ", "), S.font(13, .semibold), S.amber)
         betLine.isHidden = bets.isEmpty
@@ -142,17 +140,20 @@ final class TonightVC: PageVC {
         watchLabel.backgroundColor = g.channels.isEmpty ? S.well : S.accent
         watchLabel.textAlignment = .center; watchLabel.layer.cornerRadius = 12; watchLabel.clipsToBounds = true
         watchLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
-        let info = vstack([hstack([liveTag, status, UIView()], 8), teams, score, betLine, watchLabel], 6)
+        let info = vstack([hstack([liveTag, status, UIView()], 8), teams, score, betLine], 8)
         info.isUserInteractionEnabled = false
         info.translatesAutoresizingMaskIntoConstraints = false; card.addSubview(info)
         plus.translatesAutoresizingMaskIntoConstraints = false; card.addSubview(plus)
+        watchLabel.translatesAutoresizingMaskIntoConstraints = false; watchLabel.isUserInteractionEnabled = false; card.addSubview(watchLabel)
         NSLayoutConstraint.activate([
             video.topAnchor.constraint(equalTo: card.topAnchor), video.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             video.trailingAnchor.constraint(equalTo: card.trailingAnchor), video.heightAnchor.constraint(equalTo: video.widthAnchor, multiplier: 9.0 / 16),
             shade.topAnchor.constraint(equalTo: video.topAnchor), shade.bottomAnchor.constraint(equalTo: video.bottomAnchor),
             shade.leadingAnchor.constraint(equalTo: video.leadingAnchor), shade.trailingAnchor.constraint(equalTo: video.trailingAnchor),
             info.topAnchor.constraint(equalTo: video.bottomAnchor, constant: -44), info.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-            info.trailingAnchor.constraint(equalTo: plus.leadingAnchor, constant: -10), info.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
+            info.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            watchLabel.topAnchor.constraint(equalTo: info.bottomAnchor, constant: 14), watchLabel.leadingAnchor.constraint(equalTo: info.leadingAnchor),
+            watchLabel.trailingAnchor.constraint(equalTo: plus.leadingAnchor, constant: -10), watchLabel.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
             plus.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14), plus.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16)])
         card.addAction(UIAction { [weak self] _ in self?.watch(g) }, for: .touchUpInside)
         card.accessibilityLabel = "Watch \(g.matchup)"
@@ -203,13 +204,14 @@ final class TonightVC: PageVC {
         a.set(g.awayLogo, fallback: g.awayShort); h.set(g.homeLogo, fallback: g.homeShort)
         let logos = hstack([a, h], -6)
         let isLive = g.live(nowMs())
-        let title = label(g.matchup, S.font(16, .semibold), lines: 1)
+        let title = label(g.matchup, S.font(16, .semibold), lines: 2)
         let sub = label([g.scoreLine, isLive ? g.statusText : timeText(g.kickoff), g.channels.first?.name].compactMap { $0 }.joined(separator: " · "), S.font(13), isLive ? S.ink2 : S.dim)
         let bets = DeVig.bets(for: g)
         var right: [UIView] = []
         if !bets.isEmpty { right.append(pill("\(bets.count) BET\(bets.count == 1 ? "" : "S")", fg: S.amber, bg: UIColor(argb: 0x33FFB547))) }
         if isLive && Scores.close(g) { right.append(pill("CLOSE", fg: .white, bg: S.live)) }
-        let body = hstack([logos, vstack([title, sub], 2), UIView()] + right, 12)
+        let details = vstack([title, sub] + (right.isEmpty ? [] : [hstack(right + [UIView()], 5)]), 5)
+        let body = hstack([logos, details], 12)
         let b = RowButton(body, insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 60))
         b.tap = { [weak self] in self?.watch(g) }
         if isLive || g.channels.isEmpty == false {

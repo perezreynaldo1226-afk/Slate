@@ -85,6 +85,26 @@ final class Slot {
     }
 
     var running: Bool { player.currentItem != nil }
+    var diagnosticState: String {
+        if failed { return "Recovery exhausted" }
+        if retryTask != nil { return "Reconnecting" }
+        if !running { return "Disconnected" }
+        if !wantsPlayback { return "Paused" }
+        switch player.timeControlStatus {
+        case .playing: return "Playing"
+        case .waitingToPlayAtSpecifiedRate: return "Buffering"
+        case .paused: return "Waiting"
+        @unknown default: return "Unknown"
+        }
+    }
+    var diagnosticSummary: String {
+        let rate = player.currentItem?.accessLog()?.events.last?.observedBitrate ?? 0
+        let mbps = rate.isFinite && rate > 0 ? String(format: "%.1f Mbps observed", rate / 1_000_000) : "Bitrate unavailable"
+        return "\(diagnosticState) · \(mbps) · retries \(min(retries, 6))/6"
+    }
+    func retryManually() {
+        stop(); retries = 0; failed = false; resume()
+    }
     func suspendPlayback() {
         wantsPlayback = false; retryGeneration += 1
         retryTask?.cancel(); retryTask = nil; stallTimer?.invalidate()
@@ -174,6 +194,18 @@ enum Switcher {
         remote()
     }
 
+    static var diagnosticReport: String {
+        let network = wifi ? "Wi-Fi / Ethernet" : cellular ? "Cellular" : "Other / unavailable"
+        let connected = slots.filter { $0.running }.count
+        let lines = slots.enumerated().map { i, slot in
+            "Pick \(i + 1)\(i == active ? " (selected)" : ""): \(slot.diagnosticSummary)"
+        }
+        return (["Network: \(network)", "Connected picks: \(connected)/\(Prefs.connectionLimit)", "Resource saving: \(lean ? "On" : "Off")"] + lines).joined(separator: "\n")
+    }
+    static func retryCurrent() {
+        guard let current else { return }
+        paused = false; current.retryManually(); rebalance(); post()
+    }
     static func post() { NotificationCenter.default.post(name: changed, object: nil); nowPlaying() }
 
     /// Open a channel: already a pick → flip to it; otherwise it takes the place of the one on screen (or becomes the first pick).

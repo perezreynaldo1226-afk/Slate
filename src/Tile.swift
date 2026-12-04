@@ -301,7 +301,7 @@ final class Tile: NSView {
         if let warm = Pool.take(ch.url) {
             player = warm
             if Tile.behind(warm) > 8 { Tile.seekLive(warm) }     // a preview you skimmed back through opens live
-            if warm.currentItem?.status == .readyToPlay { firstFrame = 0; NSLog("first-frame warm %@", ch.name) }
+            warm.currentItem?.preferredMaximumResolution = .zero
         } else {
             Pool.makeRoom(for: ch.url)
             player = Pool.make(ch.url)

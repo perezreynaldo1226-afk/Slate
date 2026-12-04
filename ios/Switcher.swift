@@ -274,7 +274,7 @@ enum Switcher {
     /// Sound only on the picked stream; background ones paused when the phone should save power.
     static func rebalance() {
         let limit = lean || backgrounded || UIApplication.shared.applicationState == .background ? 1 : Prefs.connectionLimit
-        let allowed = Set(([active] + slots.indices.filter { $0 != active }).prefix(limit))
+        let allowed = PlaybackPolicy.allowed(count: slots.count, selected: active, limit: limit)
         for (i, s) in slots.enumerated() where !allowed.contains(i) { s.pause() }
         for (i, s) in slots.enumerated() {
             let on = i == active

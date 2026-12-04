@@ -34,11 +34,13 @@ enum Link {
     }
     static func revokeAll() -> Bool {
         guard persistTokens([]) else { return false }
-        tokens.removeAll(); code = nil
+        tokens.removeAll(); code = nil; setupAllowedUntil = .distantPast
         UserDefaults.standard.removeObject(forKey: "link_tokens")
         return true
     }
     private static var connections: [ObjectIdentifier: NWConnection] = [:]
+    private static var setupAllowedUntil = Date.distantPast
+    static func allowSetupOnce() { setupAllowedUntil = Date().addingTimeInterval(60) }
     private static var pairingFailures = 0
     private static var pairingLockedUntil = Date.distantPast
     private static var code: (value: String, until: Date)?
@@ -85,7 +87,7 @@ enum Link {
 
     private static func respond(_ c: NWConnection, _ r: (Int, [String: Any])) {
         let body = (try? JSONSerialization.data(withJSONObject: r.1)) ?? Data("{}".utf8)
-        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests", 500: "Internal Server Error"][r.0] ?? "OK"
+        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests", 500: "Internal Server Error"][r.0] ?? "OK"
         var out = Data("HTTP/1.1 \(r.0) \(status)\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
         out.append(body)
         c.send(content: out, completion: .contentProcessed { _ in c.cancel() })
@@ -108,6 +110,8 @@ enum Link {
             tokens = next
             return (200, ["ok": true])
         case ("GET", "/setup"):
+            guard Date() < setupAllowedUntil else { return (403, ["error": "Approve setup transfer on the Mac first"]) }
+            setupAllowedUntil = .distantPast
             return (200, ["playlist": Playlist.link ?? "", "epg": Secrets.get("epg_url") ?? "", "devig": DeVig.code])
         case ("GET", "/now"):
             let list = open ? player.channels.map { ["name": $0.name, "url": $0.url] } : []

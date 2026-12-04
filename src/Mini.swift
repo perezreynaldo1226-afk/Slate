@@ -22,6 +22,7 @@ final class MiniPlayer: NSObject, NSWindowDelegate {
         let p = Pool.take(ch.url) ?? { Pool.makeRoom(for: ch.url); return Pool.make(ch.url) }()
         player = p
         p?.isMuted = SelfTest.on
+        p?.currentItem?.preferredPeakBitRate = 0
         p?.currentItem?.preferredMaximumResolution = CGSize(width: 960, height: 540)
         p?.play()
 

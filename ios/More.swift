@@ -22,6 +22,10 @@ final class MoreVC: PageVC {
             toggle("Cellular data saver", "Lower quality and only the stream on screen stays warm off Wi-Fi", Prefs.dataSaver) { Prefs.dataSaver = $0; Switcher.rebalance(); Switcher.post() },
             value("Spoiler delay", "Scores and alerts wait so they don't beat the stream", Spoilers.label) { [weak self] in Spoilers.next(); Haptic.tick(); self?.build() }])
 
+        group("Playback diagnostics", [
+            value("Connection and playback status", "Inspect current picks without exposing stream URLs", "") { [weak self] in self?.showDiagnostics() }
+        ])
+
         let chans = Playlist.channels.count
         group("TV service", [
             value("Change TV service", chans > 0 ? "\(chans.formatted()) channels" : "Not loaded", "") { [weak self] in
@@ -60,6 +64,17 @@ final class MoreVC: PageVC {
         foot.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(footTap)))
         gap(10); stack.addArrangedSubview(foot)
         gap(Switcher.current != nil ? 70 : 0)
+    }
+
+    private func showDiagnostics() {
+        let report = Switcher.diagnosticReport
+        let a = UIAlertController(title: "Playback diagnostics", message: report, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Copy report", style: .default) { _ in UIPasteboard.general.string = report })
+        if Switcher.current != nil {
+            a.addAction(UIAlertAction(title: "Reconnect selected game", style: .default) { _ in Switcher.retryCurrent() })
+        }
+        a.addAction(UIAlertAction(title: "Done", style: .cancel))
+        present(a, animated: true)
     }
 
     private func chooseConnectionLimit() {

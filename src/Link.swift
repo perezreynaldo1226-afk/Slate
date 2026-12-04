@@ -17,6 +17,8 @@ enum Link {
     private static var listener: NWListener?
     private static weak var root: Root?
     private static var tokens = Set(UserDefaults.standard.stringArray(forKey: "link_tokens") ?? [])
+    private static var pairingFailures = 0
+    private static var pairingLockedUntil = Date.distantPast
     private static var code: (value: String, until: Date)?
 
     static func start(_ r: Root) {
@@ -57,14 +59,14 @@ enum Link {
         for l in lines.dropFirst() { if let i = l.firstIndex(of: ":") { h[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces) } }
         let len = Int(h["content-length"] ?? "0") ?? 0
         let bodyData = d[end.upperBound...]
-        guard bodyData.count >= len else { return nil }
+        guard len >= 0, len <= 65_536, bodyData.count >= len else { return nil }
         let body = (try? JSONSerialization.jsonObject(with: Data(bodyData.prefix(len)))) as? [String: Any] ?? [:]
         return Request(method: String(first[0]), path: String(first[1].split(separator: "?")[0]), headers: h, body: body)
     }
 
     private static func respond(_ c: NWConnection, _ r: (Int, [String: Any])) {
         let body = (try? JSONSerialization.data(withJSONObject: r.1)) ?? Data("{}".utf8)
-        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found"][r.0] ?? "OK"
+        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests"][r.0] ?? "OK"
         var out = Data("HTTP/1.1 \(r.0) \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
         out.append(body)
         c.send(content: out, completion: .contentProcessed { _ in c.cancel() })
@@ -111,7 +113,10 @@ enum Link {
     }
 
     private static func pair(_ typed: String?) -> (Int, [String: Any]) {
+        guard Date() >= pairingLockedUntil else { return (429, ["error": "pairing temporarily locked"]) }
         guard let typed else {
+            if let existing = code, existing.until > Date() { return (200, ["ok": true]) }
+            pairingFailures = 0
             let v = String(format: "%04d", Int.random(in: 0...9999))
             code = (v, Date().addingTimeInterval(120))
             let msg = "iPhone pairing code: \(v)"
@@ -122,7 +127,13 @@ enum Link {
             NSSound(named: "Glass")?.play()
             return (200, ["ok": true])
         }
-        guard let c = code, c.until > Date(), c.value == typed else { return (401, ["error": "wrong code"]) }
+        guard let c = code, c.until > Date() else { return (401, ["error": "expired code"]) }
+        guard c.value == typed else {
+            pairingFailures += 1
+            if pairingFailures >= 5 { code = nil; pairingLockedUntil = Date().addingTimeInterval(120) }
+            return (401, ["error": "wrong code"])
+        }
+        pairingFailures = 0
         code = nil
         let t = UUID().uuidString
         tokens.insert(t)

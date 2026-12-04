@@ -22,7 +22,7 @@ final class TonightVC: PageVC {
         build()
     }
     override func viewWillAppear(_ a: Bool) { super.viewWillAppear(a); build() }
-    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); preview.pause() }
+    override func viewWillDisappear(_ a: Bool) { super.viewWillDisappear(a); stopPreview() }
 
     @objc private func soon() {
         guard !pending else { return }
@@ -64,7 +64,7 @@ final class TonightVC: PageVC {
             gap(4)
         }
 
-        if let top = live.first { stack.addArrangedSubview(hero(top)) } else { preview.pause(); previewURL = nil }
+        if let top = live.first { stack.addArrangedSubview(hero(top)) } else { stopPreview() }
 
         if Prefs.dontMiss, let g = live.dropFirst().first(where: { Scores.close($0) && !dismissed.contains($0.key) && !inPicks($0) }) {
             stack.addArrangedSubview(dontMiss(g))
@@ -132,9 +132,13 @@ final class TonightVC: PageVC {
     }
 
     /// Muted live picture on the hero, Wi-Fi only, never while the player is open.
+    private func stopPreview() {
+        preview.pause(); preview.replaceCurrentItem(with: nil); previewURL = nil
+    }
+
     private func startPreview(_ g: Game) {
-        guard Prefs.previews, Switcher.wifi, PlayerVC.shared?.viewIfLoaded?.window == nil, let c = g.channels.first, let u = URL(string: c.url) else {
-            preview.pause(); return
+        guard Prefs.previews, Switcher.wifi, !Switcher.lean, Switcher.slots.isEmpty, PlayerVC.shared?.viewIfLoaded?.window == nil, let c = g.channels.first, let u = URL(string: c.url) else {
+            stopPreview(); return
         }
         if previewURL == c.url { preview.play(); return }
         previewURL = c.url

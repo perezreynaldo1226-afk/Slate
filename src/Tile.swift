@@ -47,13 +47,13 @@ enum Pool {
         guard let i = parked.firstIndex(where: { $0.url == url }) else { return nil }
         let w = parked.remove(at: i)
         NotificationCenter.default.post(name: poolChanged, object: nil)
-        if w.player.currentItem?.status == .failed { stop(w.player); return nil }
+        if w.player.currentItem == nil || w.player.currentItem?.status == .failed { stop(w.player); return nil }
         return w.player
     }
 
     /// Hand a player back when a tile switches away or closes: it keeps playing muted and small.
     static func park(_ url: String, _ p: AVPlayer) {
-        guard capacity > 0, p.currentItem?.status != .failed else { stop(p); return }
+        guard capacity > 0, p.currentItem != nil, p.currentItem?.status != .failed else { stop(p); return }
         parked.removeAll { if $0.url == url { stop($0.player); return true }; return false }
         p.isMuted = true
         p.preventsDisplaySleepDuringVideoPlayback = false
@@ -206,6 +206,9 @@ final class Tile: NSView {
     var pinnedChip = false                        // small tiles beside the big one keep their score showing
     var number = 0
     private var retryAt: Date?
+    private var recoveryAttempts = 0
+    private var healthySince: Date?
+    private var waitingSince: Date?
     private var chipHideAt = Date.distantPast
     private var startedAt = Date()
     private var lastDropped = 0, lastStalls = 0, lastEvents = 0
@@ -268,11 +271,12 @@ final class Tile: NSView {
     }
 
     func play(_ ch: Channel) {
-        if let old = channel, old.url == ch.url, player != nil { showChip(4); return }
+        if let old = channel, old.url == ch.url, player != nil, recoveryAttempts < 6 { showChip(4); return }
+        if recoveryAttempts >= 6, let p = player { Pool.stop(p); playerLayer.player = nil; player = nil }
         parkCurrent()
         channel = ch
         lastScore = ""
-        retryAt = nil
+        retryAt = nil; recoveryAttempts = 0; healthySince = nil; waitingSince = nil
         start()
         showChip(4)
     }
@@ -517,20 +521,32 @@ final class Tile: NSView {
         guard channel != nil, let p = player else { return }
         applyAudio()
         let item = p.currentItem
-        if item == nil || item?.status == .failed || item?.error != nil {
+        if paused { health = "Paused"; restyle(); return }
+        if p.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+            if waitingSince == nil { waitingSince = Date() }
+        } else { waitingSince = nil }
+        let stalled = waitingSince.map { Date().timeIntervalSince($0) > 20 } ?? false
+        if item == nil || item?.status == .failed || item?.error != nil || stalled {
+            healthySince = nil
+            guard recoveryAttempts < 6 else {
+                health = "Failed"; status.stringValue = "Feed unavailable · choose channel to retry"; status.isHidden = false; restyle(); return
+            }
             health = "Reconnecting"
             if retryAt == nil {
-                retryAt = Date().addingTimeInterval(2)
+                retryAt = Date().addingTimeInterval(min(30, pow(2.0, Double(recoveryAttempts + 1))))
                 status.stringValue = "Feed dropped · reconnecting…"
                 status.isHidden = false
             } else if Date() > retryAt! {
-                retryAt = nil
+                retryAt = nil; recoveryAttempts += 1; waitingSince = nil
                 Pool.stop(p)
                 player = nil
                 start()
             }
         } else if p.timeControlStatus == .playing {
-            if firstFrame == nil {
+            retryAt = nil
+            if healthySince == nil { healthySince = Date() }
+            if let since = healthySince, Date().timeIntervalSince(since) >= 30 { recoveryAttempts = 0 }
+            if firstFrame == nil && playerLayer.isReadyForDisplay {
                 firstFrame = Date().timeIntervalSince(startedAt)
                 NSLog("first-frame %.1fs %@", firstFrame!, channel?.name ?? "")
             }

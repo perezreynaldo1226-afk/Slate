@@ -11,6 +11,15 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  playback-policy:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test connection allocation
+        run: |
+          swiftc ios/PlaybackPolicy.swift tests/main.swift -o /tmp/slate-policy-tests
+          /tmp/slate-policy-tests
   ios:
     runs-on: macos-26
     timeout-minutes: 30

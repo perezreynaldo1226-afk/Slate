@@ -18,6 +18,8 @@ final class SetupVC: PageVC, UITextFieldDelegate {
         f.attributedPlaceholder = NSAttributedString(string: ph, attributes: [.foregroundColor: S.faint])
         f.font = S.font(16); f.textColor = S.ink; f.backgroundColor = S.well
         f.layer.cornerRadius = 12; f.layer.cornerCurve = .continuous
+        f.layer.borderWidth = 1 / UIScreen.main.scale; f.layer.borderColor = S.line.cgColor
+        f.accessibilityLabel = ph
         f.autocapitalizationType = .none; f.autocorrectionType = .no; f.spellCheckingType = .no
         f.isSecureTextEntry = secure; f.clearButtonMode = .whileEditing
         f.keyboardType = ph.contains("http") ? .URL : .default
@@ -32,7 +34,11 @@ final class SetupVC: PageVC, UITextFieldDelegate {
         if !fromSettings {
             gap(30)
             let mark = UIImageView(image: icon("play.fill", 42, .heavy)); mark.tintColor = S.accent; mark.contentMode = .left
-            stack.addArrangedSubview(mark)
+            let emblem = UIView(); emblem.backgroundColor = S.accent.withAlphaComponent(0.14); emblem.layer.cornerRadius = 20
+            emblem.widthAnchor.constraint(equalToConstant: 76).isActive = true; emblem.heightAnchor.constraint(equalToConstant: 76).isActive = true
+            mark.contentMode = .center; mark.translatesAutoresizingMaskIntoConstraints = false; emblem.addSubview(mark)
+            NSLayoutConstraint.activate([mark.centerXAnchor.constraint(equalTo: emblem.centerXAnchor), mark.centerYAnchor.constraint(equalTo: emblem.centerYAnchor)])
+            stack.addArrangedSubview(hstack([emblem, UIView()]))
             stack.addArrangedSubview(label("Slate", S.font(42, .heavy)))
             stack.addArrangedSubview(label("Your game. Your screen.", S.font(25, .bold), lines: 0))
             stack.addArrangedSubview(label("Slate plays the channels from your IPTV provider. Use the link or login they sent you.", S.font(16), S.dim, lines: 0))
@@ -43,7 +49,9 @@ final class SetupVC: PageVC, UITextFieldDelegate {
         }
         stack.addArrangedSubview(hstack([mac, UIView()]))
         gap(4)
+        stack.addArrangedSubview(section("Connect your TV service"))
         mode.selectedSegmentIndex = 0
+        mode.selectedSegmentTintColor = S.cardHi
         mode.addAction(UIAction { [weak self] _ in self?.swap() }, for: .valueChanged)
         stack.addArrangedSubview(mode)
         gap(4)
@@ -57,7 +65,7 @@ final class SetupVC: PageVC, UITextFieldDelegate {
         xtreamBox.addArrangedSubview(label("Slate builds the playlist link from these, the same way most apps do.", S.font(13), S.faint, lines: 0))
         stack.addArrangedSubview(linkBox); stack.addArrangedSubview(xtreamBox)
         gap(8)
-        stack.addArrangedSubview(section("Guide"))
+        stack.addArrangedSubview(section("Program guide · Optional"))
         stack.addArrangedSubview(guide)
         stack.addArrangedSubview(label("Leave empty if your playlist already includes the guide (most do).", S.font(13), S.faint, lines: 0))
         gap(16)

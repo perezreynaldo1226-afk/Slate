@@ -12,6 +12,8 @@ final class Slot {
     private var stallTimer: Timer?
     private var retryTask: DispatchWorkItem?
     private var generation = 0
+    private var retryGeneration = 0
+    private var healthyTimer: Timer?
     private var wantsPlayback = false
     private var observers: [NSObjectProtocol] = []
     private var statusObs: NSKeyValueObservation?
@@ -26,7 +28,7 @@ final class Slot {
 
     func load() {
         retryTask?.cancel(); retryTask = nil
-        stallTimer?.invalidate()
+        stallTimer?.invalidate(); healthyTimer?.invalidate()
         generation += 1
         let epoch = generation
         guard wantsPlayback else { return }
@@ -48,7 +50,15 @@ final class Slot {
             DispatchQueue.main.async {
                 guard let self, self.generation == epoch, self.player.currentItem === it else { return }
                 if it.status == .failed { self.retry() }
-                if it.status == .readyToPlay { self.failed = false; NotificationCenter.default.post(name: Switcher.changed, object: nil) }
+                if it.status == .readyToPlay {
+                    self.failed = false
+                    self.healthyTimer?.invalidate()
+                    self.healthyTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in
+                        guard let self, self.generation == epoch, self.player.timeControlStatus == .playing else { return }
+                        self.retries = 0
+                    }
+                    NotificationCenter.default.post(name: Switcher.changed, object: nil)
+                }
             }
         }
         player.replaceCurrentItem(with: item)
@@ -62,9 +72,11 @@ final class Slot {
         retries += 1
         if retries > 6 { failed = true; NotificationCenter.default.post(name: Switcher.changed, object: nil); return }
         let epoch = generation
+        retryGeneration += 1
+        let ticket = retryGeneration
         let wait = min(30.0, pow(2.0, Double(retries - 1)))
         let task = DispatchWorkItem { [weak self] in
-            guard let self, self.generation == epoch, self.wantsPlayback else { return }
+            guard let self, self.generation == epoch, self.retryGeneration == ticket, self.wantsPlayback else { return }
             self.retryTask = nil
             self.load()
         }
@@ -74,19 +86,21 @@ final class Slot {
 
     var running: Bool { player.currentItem != nil }
     func suspendPlayback() {
-        wantsPlayback = false
+        wantsPlayback = false; retryGeneration += 1
         retryTask?.cancel(); retryTask = nil; stallTimer?.invalidate()
         player.pause()
     }
     func pause() { stop() }
     func resume() {
         wantsPlayback = true
-        if !running || (!failed && player.currentItem?.status == .failed && retryTask == nil) { retries = 0; failed = false; load() } else if retryTask == nil { player.play() }
+        if !running { retries = 0; failed = false; load() }
+        else if !failed && player.currentItem?.status == .failed { retry() }
+        else if !failed && retryTask == nil { player.play() }
     }
     func stop() {
         wantsPlayback = false; generation += 1
         retryTask?.cancel(); retryTask = nil
-        stallTimer?.invalidate(); statusObs?.invalidate(); statusObs = nil
+        stallTimer?.invalidate(); healthyTimer?.invalidate(); statusObs?.invalidate(); statusObs = nil
         observers.forEach(NotificationCenter.default.removeObserver); observers.removeAll()
         player.pause(); player.replaceCurrentItem(with: nil)
     }
@@ -96,9 +110,17 @@ final class Slot {
         guard let item = player.currentItem, let r = item.seekableTimeRanges.last?.timeRangeValue else { player.play(); return }
         player.seek(to: CMTimeRangeGetEnd(r) - CMTime(seconds: 3, preferredTimescale: 600)) { _ in self.player.play() }
     }
-    func skip(_ s: Double) {
-        let t = player.currentTime() + CMTime(seconds: s, preferredTimescale: 600)
-        player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
+    @discardableResult func skip(_ s: Double, completion: @escaping (Bool) -> Void = { _ in }) -> Bool {
+        guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { completion(false); return false }
+        let start = CMTimeGetSeconds(range.start), end = CMTimeGetSeconds(CMTimeRangeGetEnd(range))
+        let now = CMTimeGetSeconds(player.currentTime())
+        guard start.isFinite, end.isFinite, now.isFinite, end > start else { completion(false); return false }
+        let target = max(start, min(end, now + s))
+        guard abs(target - now) > 0.1 else { completion(false); return false }
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)) { ok in
+            DispatchQueue.main.async { completion(ok) }
+        }
+        return true
     }
 }
 
@@ -210,12 +232,15 @@ enum Switcher {
 
     /// Sound only on the picked stream; background ones paused when the phone should save power.
     static func rebalance() {
+        let limit = lean || UIApplication.shared.applicationState == .background ? 1 : Prefs.connectionLimit
+        let allowed = Set(([active] + slots.indices.filter { $0 != active }).prefix(limit))
+        for (i, s) in slots.enumerated() where !allowed.contains(i) { s.pause() }
         for (i, s) in slots.enumerated() {
             let on = i == active
             s.player.isMuted = !on
             s.player.currentItem?.preferredPeakBitRate = on ? (lowData ? 1_800_000 : 0) : 900_000
             if on { if !paused { s.resume() } }
-            else if lean || UIApplication.shared.applicationState == .background { s.pause() }
+            else if !allowed.contains(i) { continue }
             else { s.resume(); s.player.currentItem?.preferredPeakBitRate = 900_000 }
         }
     }

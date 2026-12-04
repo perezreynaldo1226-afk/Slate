@@ -25,6 +25,7 @@ targets:
       - path: ../src/Scores.swift
       - path: ../src/Library.swift
       - path: ../src/LinkPairingPayload.swift
+      - path: ../src/LinkTrust.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.slate.phone

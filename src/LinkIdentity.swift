@@ -18,6 +18,19 @@ enum LinkIdentity {
         return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     }
 
+    static func sign(_ challenge: Data, using key: SecKey) throws -> Data {
+        var error: Unmanaged<CFError>?
+        guard let signature = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, challenge as CFData, &error) as Data? else {
+            if let error { throw error.takeRetainedValue() as Error }
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInternalError))
+        }
+        return signature
+    }
+
+    static func verify(_ challenge: Data, signature: Data, publicKey: SecKey) -> Bool {
+        SecKeyVerifySignature(publicKey, .ecdsaSignatureMessageX962SHA256, challenge as CFData, signature as CFData, nil)
+    }
+
     static func loadOrCreate() throws -> SecKey {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,

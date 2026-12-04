@@ -281,6 +281,12 @@ final class Root: NSView {
             .init(title: Loudness.label) { [weak self] in
                 if Loudness.supported { Loudness.on.toggle() }; self?.settings()
             },
+            .init(title: "Allow one phone setup transfer") { [weak self] in
+                let a = NSAlert(); a.messageText = "Allow unencrypted setup transfer?"
+                a.informativeText = "Provider credentials will travel over unencrypted HTTP. Only continue on a trusted private network. One paired phone may copy setup within 60 seconds."
+                a.addButton(withTitle: "Cancel"); a.addButton(withTitle: "Allow once")
+                if a.runModal() == .alertSecondButtonReturn { Link.allowSetupOnce(); self?.toast("Setup transfer allowed for 60 seconds") }
+            },
             .init(title: "Revoke all paired phones") { [weak self] in
                 let a = NSAlert(); a.messageText = "Revoke all paired phones?"
                 a.informativeText = "Every phone will need to pair again."

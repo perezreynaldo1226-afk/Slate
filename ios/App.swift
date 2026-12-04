@@ -56,7 +56,7 @@ final class Tabs: UITabBarController {
                            nav(BetsVC(), "Bets", "ticket"), nav(MoreVC(), "More", "ellipsis.circle")]
         let a = UITabBarAppearance(); a.configureWithDefaultBackground(); a.backgroundColor = S.bg.withAlphaComponent(0.85)
         tabBar.standardAppearance = a; tabBar.scrollEdgeAppearance = a
-        selectedIndex = min(Prefs.tab, 3)
+        selectedIndex = max(0, min(Prefs.tab, 3))
         delegate = self
         view.addSubview(MiniBar.shared)
         MiniBar.shared.attach(above: tabBar, in: view)
@@ -92,6 +92,15 @@ final class MiniBar: UIControl {
         super.init(frame: frame)
         backgroundColor = S.cardHi; layer.cornerRadius = 14; layer.cornerCurve = .continuous
         play.tintColor = S.ink; close.tintColor = S.dim
+        close.accessibilityLabel = "Close all picks"
+        for button in [play, close] {
+            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        }
+        title.lineBreakMode = .byTruncatingTail
+        sub.lineBreakMode = .byTruncatingTail
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        sub.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         close.setImage(icon("xmark", 14), for: .normal)
         close.addAction(UIAction { _ in Switcher.closeAll() }, for: .touchUpInside)
         play.addAction(UIAction { _ in Switcher.setPaused(!Switcher.paused) }, for: .touchUpInside)
@@ -116,6 +125,7 @@ final class MiniBar: UIControl {
         isHidden = PlayerVC.shared?.viewIfLoaded?.window != nil
         title.text = s.game?.matchup ?? s.channel.name
         sub.text = [s.game?.scoreLine, s.channel.name, Switcher.slots.count > 1 ? "\(Switcher.slots.count) picks" : nil].compactMap { $0 }.joined(separator: " · ")
+        play.accessibilityLabel = Switcher.paused ? "Resume playback" : "Pause playback"
         play.setImage(icon(Switcher.paused ? "play.fill" : "pause.fill", 18), for: .normal)
     }
 }

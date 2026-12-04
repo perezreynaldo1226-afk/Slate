@@ -98,12 +98,23 @@ enum MacLink {
     }
 
     /// "Take it with me": play the Mac's big tile here and close the Mac player.
+    static func unlink(done: @escaping (Bool) -> Void) {
+        guard paired, found else { done(false); return }
+        call("POST", "/unlink") { code, _ in
+            if code == 200 { token = nil; macPlaying = []; macOpen = false; post() }
+            done(code == 200)
+        }
+    }
+
     static func takeOver() {
         guard let now = macNow else { return }
         let c = Playlist.channels.first { $0.url == now.url } ?? Channel(name: now.name, group: "", url: now.url, logo: nil, tvgId: nil, index: Int.max)
-        Switcher.play(c, game: nil)
-        PlayerVC.open()
-        remote("close")
+        call("POST", "/remote", ["cmd": "handoff"]) { code, _ in
+            guard code == 200 else { return }
+            Switcher.play(c, game: nil)
+            PlayerVC.open()
+            refresh()
+        }
     }
 }
 

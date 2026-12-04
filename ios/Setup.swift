@@ -31,9 +31,10 @@ final class SetupVC: PageVC, UITextFieldDelegate {
         navigationItem.largeTitleDisplayMode = .never
         if !fromSettings {
             gap(30)
-            let mark = UIImageView(image: icon("tv", 34)); mark.tintColor = S.amber; mark.contentMode = .left
+            let mark = UIImageView(image: icon("play.fill", 42, .heavy)); mark.tintColor = S.accent; mark.contentMode = .left
             stack.addArrangedSubview(mark)
-            stack.addArrangedSubview(label("Add your TV service", S.font(30, .bold)))
+            stack.addArrangedSubview(label("Slate", S.font(42, .heavy)))
+            stack.addArrangedSubview(label("Your game. Your screen.", S.font(25, .bold), lines: 0))
             stack.addArrangedSubview(label("Slate plays the channels from your IPTV provider. Use the link or login they sent you.", S.font(16), S.dim, lines: 0))
             gap(14)
         }
@@ -63,7 +64,7 @@ final class SetupVC: PageVC, UITextFieldDelegate {
 
         go.configuration?.title = "Check and continue"
         go.configuration?.cornerStyle = .large
-        go.configuration?.baseBackgroundColor = S.ink; go.configuration?.baseForegroundColor = S.bg
+        go.configuration?.baseBackgroundColor = S.accent; go.configuration?.baseForegroundColor = .white
         go.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = S.font(17, .semibold); return a }
         go.heightAnchor.constraint(equalToConstant: 54).isActive = true
         go.addAction(UIAction { [weak self] _ in self?.check() }, for: .touchUpInside)
@@ -260,7 +261,7 @@ final class CheckVC: PageVC {
     private func big(_ t: String, primary: Bool, _ f: @escaping () -> Void) -> UIButton {
         var c = UIButton.Configuration.filled()
         c.title = t; c.cornerStyle = .large
-        c.baseBackgroundColor = primary ? S.ink : S.well; c.baseForegroundColor = primary ? S.bg : S.ink
+        c.baseBackgroundColor = primary ? S.accent : S.well; c.baseForegroundColor = primary ? .white : S.ink
         c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { var a = $0; a.font = S.font(17, .semibold); return a }
         let b = UIButton(configuration: c, primaryAction: UIAction { _ in f() })
         b.heightAnchor.constraint(equalToConstant: 54).isActive = true

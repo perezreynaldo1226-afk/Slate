@@ -33,7 +33,7 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
         table.register(ChannelCell.self, forCellReuseIdentifier: "c")
         table.register(GameCell.self, forCellReuseIdentifier: "g")
         table.sectionHeaderTopPadding = 0
-        table.rowHeight = 64; table.keyboardDismissMode = .onDrag
+        table.rowHeight = 76; table.keyboardDismissMode = .onDrag
         table.contentInset.bottom = 70
         table.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(table)
@@ -98,7 +98,7 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
     /// Live games first (closest and most exciting on top), then ones starting in the next 3 hours. Search matches teams too.
     private func pickGames() -> [Game] {
         let now = nowMs(), q = query.lowercased()
-        let gs = Library.games.filter { !$0.replay && !$0.channels.isEmpty && ($0.live(now) || $0.start < now + 3 * 3_600_000) }
+        let gs = Library.games.filter { !$0.replay && !$0.channels.isEmpty && ($0.live(now) || ($0.start > now && $0.start < now + 3 * 3_600_000)) }
             .filter { q.isEmpty || $0.matchup.lowercased().contains(q) || $0.nickAway.lowercased().contains(q) || $0.nickHome.lowercased().contains(q) }
         let live = gs.filter { $0.live(now) }.sorted { Scores.excitement($0) < Scores.excitement($1) }
         return live + gs.filter { !$0.live(now) }.sorted { $0.start < $1.start }
@@ -117,7 +117,7 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
         NSLayoutConstraint.activate([l.leadingAnchor.constraint(equalTo: v.leadingAnchor, constant: 16), l.bottomAnchor.constraint(equalTo: v.bottomAnchor, constant: -6)])
         return v
     }
-    func tableView(_ t: UITableView, heightForRowAt ip: IndexPath) -> CGFloat { isGames(ip.section) ? 66 : 64 }
+    func tableView(_ t: UITableView, heightForRowAt ip: IndexPath) -> CGFloat { isGames(ip.section) ? 88 : 76 }
     func tableView(_ t: UITableView, cellForRowAt ip: IndexPath) -> UITableViewCell {
         if isGames(ip.section) {
             let cell = t.dequeueReusableCell(withIdentifier: "g", for: ip) as! GameCell
@@ -125,7 +125,7 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
             return cell
         }
         let cell = t.dequeueReusableCell(withIdentifier: "c", for: ip) as! ChannelCell
-        cell.set(rows[ip.row])
+        cell.set(rows[ip.row], picking: picking)
         return cell
     }
     func tableView(_ t: UITableView, didSelectRowAt ip: IndexPath) {
@@ -155,8 +155,8 @@ final class ChannelsVC: UIViewController, UITableViewDataSource, UITableViewDele
 }
 
 final class ChannelCell: UITableViewCell {
-    private let logo = Logo(size: CGSize(width: 52, height: 36))
-    private let name = label("", S.font(16, .semibold)), now = label("", S.font(13), S.dim)
+    private let logo = Logo(size: CGSize(width: 64, height: 46))
+    private let name = label("", S.font(16, .semibold), lines: 2), now = label("", S.font(13), S.dim)
     private let star = UIImageView(image: icon("star.fill", 11))
     private let plus = UIButton(type: .system)
     private var channel: Channel?
@@ -182,8 +182,9 @@ final class ChannelCell: UITableViewCell {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func set(_ c: Channel) {
+    func set(_ c: Channel, picking: Bool = false) {
         channel = c
+        plus.isHidden = picking
         name.text = c.name
         let nn = Library.epg.nowNext(c)
         now.text = nn?.now.map { "Now: " + $0.title } ?? c.group
@@ -191,7 +192,7 @@ final class ChannelCell: UITableViewCell {
         star.isHidden = !Favorites.has(c)
         let picked = Switcher.slots.contains { $0.channel == c }
         plus.setImage(icon(picked ? "checkmark.circle.fill" : "plus.circle", 22, .regular), for: .normal)
-        plus.tintColor = picked ? S.green : S.dim
+        plus.tintColor = picked ? S.green : S.accent
         plus.accessibilityLabel = picked ? "Remove from picks" : "Add to picks"
     }
 }
@@ -199,7 +200,7 @@ final class ChannelCell: UITableViewCell {
 /// A matchup in the pick chooser: team badges, score or start time, and the channel it's on.
 final class GameCell: UITableViewCell {
     private let a = Logo(size: CGSize(width: 30, height: 30), round: true), h = Logo(size: CGSize(width: 30, height: 30), round: true)
-    private let title = label("", S.font(16, .semibold)), sub = label("", S.font(13), S.dim)
+    private let title = label("", S.font(16, .semibold), lines: 2), sub = label("", S.font(13), S.dim)
     private let badge = PaddedLabel()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -211,7 +212,8 @@ final class GameCell: UITableViewCell {
         badge.setContentCompressionResistancePriority(.required, for: .horizontal); badge.heightAnchor.constraint(equalToConstant: 20).isActive = true
         badge.setContentHuggingPriority(.required, for: .horizontal)
         let logos = hstack([a, h], -6); logos.widthAnchor.constraint(equalToConstant: 52).isActive = true
-        let row = hstack([logos, vstack([title, sub], 2), badge], 12)
+        let details = vstack([title, sub, hstack([badge, UIView()], 4)], 3)
+        let row = hstack([logos, details], 12)
         row.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(row)
         NSLayoutConstraint.activate([row.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16), row.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),

@@ -15,6 +15,8 @@ final class MultiView: NSView {
     let info = InfoBar()
     private let note = NSTextField(labelWithString: "")
     private let controls = NSStackView()
+    private let gameStrip = NSStackView()
+    private var gameButtons: [NSButton] = []
     private var controlsHide: DispatchWorkItem?
     private var controlButtons: [NSButton] = []
     private var noteHide: DispatchWorkItem?
@@ -43,12 +45,14 @@ final class MultiView: NSView {
         addSubview(note)
         addSubview(picker)
         configureControls()
+        configureGameStrip()
         Pool.inUse = { [weak self] in Set(self?.tiles.compactMap { $0.channel?.url } ?? []).union(MiniPlayer.shared.channel.map { [$0.url] } ?? []) }
         Pool.activeCount = { [weak self] in (self?.tiles.filter { $0.player?.currentItem != nil }.count ?? 0) + (MiniPlayer.shared.hasStream ? 1 : 0) }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self, !self.isHidden else { return }
             self.tiles.forEach { $0.tick() }
             if !self.info.isHidden { self.updateInfo() }
+            self.refreshGameStrip()
             self.nudge()
             self.nowPlaying()
         }
@@ -56,6 +60,35 @@ final class MultiView: NSView {
         addTrackingArea(ta)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    private func configureGameStrip() {
+        gameStrip.orientation = .horizontal; gameStrip.spacing = 8
+        gameStrip.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        gameStrip.distribution = .fillEqually
+        gameStrip.wantsLayer = true; gameStrip.layer?.backgroundColor = S.card.cgColor; gameStrip.layer?.cornerRadius = 12
+        for i in 0..<4 {
+            let b = NSButton(title: "", target: self, action: #selector(selectGame(_:)))
+            b.tag = i; b.bezelStyle = .rounded; b.font = S.f(12, .semibold)
+            b.cell?.truncatesLastVisibleLine = true
+            gameButtons.append(b); gameStrip.addArrangedSubview(b)
+        }
+        addSubview(gameStrip, positioned: .below, relativeTo: picker)
+        gameStrip.isHidden = true
+    }
+    @objc private func selectGame(_ sender: NSButton) { setFocus(sender.tag); window?.makeFirstResponder(self) }
+    private var showsGameStrip: Bool { tiles.count > 1 && !zoomed && bounds.height >= 300 }
+    private func refreshGameStrip() {
+        gameStrip.isHidden = !showsGameStrip || !picker.isHidden
+        for (i, b) in gameButtons.enumerated() {
+            b.isHidden = !tiles.indices.contains(i)
+            guard tiles.indices.contains(i) else { continue }
+            let ch = tiles[i].channel
+            let title = "\(i + 1) · " + (Library.scoreLine(on: ch) ?? ch?.name ?? "Empty screen")
+            if b.title != title { b.title = title; b.toolTip = title }
+            b.contentTintColor = i == focus ? S.accent : S.ink
+            b.setAccessibilityLabel(title + (i == focus ? ", selected" : ""))
+        }
+    }
 
     private func configureControls() {
         controls.orientation = .horizontal; controls.spacing = 8
@@ -122,7 +155,7 @@ final class MultiView: NSView {
         tiles = []
         picker.isHidden = true
         info.isHidden = true
-        controlsHide?.cancel(); controls.isHidden = true
+        controlsHide?.cancel(); controls.isHidden = true; gameStrip.isHidden = true
     }
 
     @discardableResult
@@ -201,7 +234,7 @@ final class MultiView: NSView {
     }
 
     private func relayout(animated: Bool) {
-        let W = bounds.width, H = bounds.height, n = tiles.count
+        let W = bounds.width, H = bounds.height - (showsGameStrip ? 48 : 0), n = tiles.count
         guard W > 0, H > 0 else { return }
         var frames: [NSRect] = []
         for i in 0..<n {
@@ -238,6 +271,8 @@ final class MultiView: NSView {
         let pw = min(520, W * 0.45)
         picker.frame = NSRect(x: W - pw - 20, y: 20, width: pw, height: H - 40)
         info.frame = bounds
+        gameStrip.frame = NSRect(x: 12, y: H + 4, width: max(0, W - 24), height: 36)
+        refreshGameStrip()
         let cs = controls.fittingSize
         controls.frame = NSRect(x: max(0, (W - cs.width) / 2), y: 16, width: cs.width, height: cs.height)
         note.sizeToFit()
@@ -344,7 +379,7 @@ final class MultiView: NSView {
     }
 
     func openPicker() {
-        controls.isHidden = true; controlsHide?.cancel()
+        controls.isHidden = true; controlsHide?.cancel(); gameStrip.isHidden = true
         picker.open(title: tiles.count > 1 ? "Screen \(focus + 1)" : "Pick a channel")
     }
 

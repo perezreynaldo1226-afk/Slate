@@ -13,6 +13,11 @@ final class MoreVC: PageVC {
     @objc private func build() {
         guard viewIfLoaded != nil else { return }
         clear()
+        let overview = Card()
+        overview.stack.addArrangedSubview(label("Your Slate", S.font(24, .bold)))
+        overview.stack.addArrangedSubview(label("\(Playlist.channels.count.formatted()) channels · \(Prefs.connectionLimit) stream limit", S.font(14), S.dim, lines: 0))
+        overview.stack.addArrangedSubview(label(MacLink.paired ? "Mac linked" : "iPhone playback", S.font(13, .semibold), S.accent))
+        stack.addArrangedSubview(overview)
         group("Watching", [
             toggle("Live picture on Tonight", "Muted, on Wi-Fi only", Prefs.previews) { Prefs.previews = $0 },
             toggle("Picture-in-picture when you leave", "Swipe home and the game keeps playing", Prefs.autoPiP) { Prefs.autoPiP = $0 },
@@ -117,10 +122,10 @@ final class MoreVC: PageVC {
         stack.addArrangedSubview(c)
     }
 
-    private func texts(_ t: String, _ s: String) -> UIStackView { vstack([label(t, S.font(16, .semibold)), label(s, S.font(13), S.dim, lines: 0)], 2) }
+    private func texts(_ t: String, _ s: String) -> UIStackView { vstack([label(t, S.font(16, .semibold), lines: 0), label(s, S.font(13), S.dim, lines: 0)], 2) }
 
     private func toggle(_ t: String, _ s: String, _ on: Bool, _ f: @escaping (Bool) -> Void) -> UIView {
-        let sw = UISwitch(); sw.isOn = on; sw.onTintColor = S.green
+        let sw = UISwitch(); sw.isOn = on; sw.accessibilityLabel = t; sw.onTintColor = S.accent
         sw.addAction(UIAction { [weak sw] _ in f(sw?.isOn ?? false); Haptic.tick(); Switcher.rebalance() }, for: .valueChanged)
         sw.setContentHuggingPriority(.required, for: .horizontal)
         let row = hstack([texts(t, s), sw], 12)

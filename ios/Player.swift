@@ -389,11 +389,13 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
             if let n = nn.next { c.stack.addArrangedSubview(label("Next at \(timeText(n.start)): \(n.title)", S.font(13), S.ink2, lines: 2)) }
             belowStack.addArrangedSubview(c)
         }
-        for b in bets { belowStack.addArrangedSubview(BetCard(b)) }
-
-        belowStack.addArrangedSubview(section("Your picks · \(Switcher.slots.count) of \(Switcher.max)"))
+        belowStack.addArrangedSubview(section("Game switcher · \(Switcher.slots.count) of \(Switcher.max)"))
         belowStack.addArrangedSubview(picksRow())
         belowStack.addArrangedSubview(label("Swipe sideways or tap a pick to switch. Long-press to replace or remove. Background picks stay warm when your connection and settings allow.", S.font(12), S.faint, lines: 0))
+        if !bets.isEmpty {
+            belowStack.addArrangedSubview(section("DeVig · \(bets.count)"))
+            for b in bets { belowStack.addArrangedSubview(BetCard(b)) }
+        }
     }
 
     private func scoreCard(_ g: Game) -> UIView {

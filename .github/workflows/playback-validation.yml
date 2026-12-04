@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [upgrade/playback-core-v2]
+    branches: [main, 'fix/**', 'upgrade/**']
   workflow_dispatch:
 permissions:
   contents: read

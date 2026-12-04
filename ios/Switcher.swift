@@ -244,8 +244,9 @@ enum Switcher {
     }
 
     static func select(_ i: Int) {
-        guard slots.indices.contains(i), i != active || paused else { return }
+        guard slots.indices.contains(i), i != active || paused || slots[i].failed else { return }
         active = i; paused = false
+        if slots[i].failed { slots[i].retryManually() }
         Haptic.tick()
         rebalance(); post()
     }
@@ -263,26 +264,23 @@ enum Switcher {
 
     static func closeAll() { slots.forEach { $0.stop() }; slots = []; active = 0; paused = false; save(); post() }
 
-    /// Leave the app without picture-in-picture: the background picks stop after 30 s.
-    private static var bgTimer: Timer?
+    /// Keep the selected stream available for PiP or background audio; release other picks immediately.
+    private static var backgrounded = false
     static func enteredBackground(pip: Bool) {
-        bgTimer?.invalidate()
-        bgTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { _ in
-            for (i, s) in slots.enumerated() where i != active { s.pause() }
-        }
+        backgrounded = true; rebalance(); post()
     }
-    static func enteredForeground() { bgTimer?.invalidate(); rebalance() }
+    static func enteredForeground() { backgrounded = false; rebalance(); post() }
 
     /// Sound only on the picked stream; background ones paused when the phone should save power.
     static func rebalance() {
-        let limit = lean || UIApplication.shared.applicationState == .background ? 1 : Prefs.connectionLimit
+        let limit = lean || backgrounded || UIApplication.shared.applicationState == .background ? 1 : Prefs.connectionLimit
         let allowed = Set(([active] + slots.indices.filter { $0 != active }).prefix(limit))
         for (i, s) in slots.enumerated() where !allowed.contains(i) { s.pause() }
         for (i, s) in slots.enumerated() {
             let on = i == active
             s.player.isMuted = !on
             s.player.currentItem?.preferredPeakBitRate = on ? (lowData ? 1_800_000 : 0) : 900_000
-            if on { if !paused { s.resume() } }
+            if on { if paused { s.suspendPlayback() } else { s.resume(); s.player.currentItem?.preferredPeakBitRate = lowData ? 1_800_000 : 0 } }
             else if !allowed.contains(i) { continue }
             else { s.resume(); s.player.currentItem?.preferredPeakBitRate = 900_000 }
         }

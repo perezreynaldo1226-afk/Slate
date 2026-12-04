@@ -73,10 +73,15 @@ final class Slot {
     }
 
     var running: Bool { player.currentItem != nil }
+    func suspendPlayback() {
+        wantsPlayback = false
+        retryTask?.cancel(); retryTask = nil; stallTimer?.invalidate()
+        player.pause()
+    }
     func pause() { stop() }
     func resume() {
         wantsPlayback = true
-        if !running { retries = 0; failed = false; load() } else if !failed && retryTask == nil { player.play() }
+        if !running || (!failed && player.currentItem?.status == .failed && retryTask == nil) { retries = 0; failed = false; load() } else if retryTask == nil { player.play() }
     }
     func stop() {
         wantsPlayback = false; generation += 1
@@ -187,7 +192,7 @@ enum Switcher {
 
     static func setPaused(_ p: Bool) {
         paused = p
-        if p { current?.player.pause() } else { current?.resume(); current?.player.play() }
+        if p { current?.suspendPlayback() } else { current?.resume() }
         post()
     }
 

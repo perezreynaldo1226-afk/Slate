@@ -350,6 +350,7 @@ final class MultiView: NSView {
         let t = tiles[focus]
         info.channel = t.channel
         info.matchup = Library.scoreLine(on: t.channel)
+        info.game = Library.liveGame(on: t.channel)
         info.stats = t.channel == nil ? "" : t.statsLine
         info.dot = t.dotColor
         info.hint = tiles.count > 1 ? "⏎ back to all \(tiles.count)    C pick a channel" : (zap.count > 1 ? "↑ ↓ change channel    C pick a channel    Esc back" : "C pick a channel    Esc back")
@@ -476,6 +477,7 @@ final class MultiView: NSView {
 final class InfoBar: NSView {
     var channel: Channel?
     var matchup: String?
+    var game: Game?
     var stats = "", hint = "", dot = T.green
     override var isFlipped: Bool { true }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }
@@ -496,8 +498,14 @@ final class InfoBar: NSView {
             text(stats, T.f(17, .medium), .white, NSRect(x: r.minX + 34, y: r.midY - 11, width: w - 40, height: 22))
         }
         let x0: CGFloat = 64, lw: CGFloat = 180, lh: CGFloat = 104
-        logoBox(c, NSRect(x: x0, y: H - 48 - lh, width: lw, height: lh), radius: 22)
-        let x = x0 + lw + 30, w = W - x - 300
+        if let g = game {
+            let r = NSRect(x: x0, y: H - 48 - lh, width: lw, height: lh)
+            rr(r, 18, S.card)
+            teamMark(g.awayLogo, g.away, NSRect(x: r.minX + 12, y: r.midY - 28, width: 56, height: 56))
+            teamMark(g.homeLogo, g.home, NSRect(x: r.maxX - 68, y: r.midY - 28, width: 56, height: 56))
+            text("VS", T.f(13, .bold), T.dim, NSRect(x: r.midX - 20, y: r.midY - 9, width: 40, height: 18), align: .center)
+        } else { logoBox(c, NSRect(x: x0, y: H - 48 - lh, width: lw, height: lh), radius: 22) }
+        let x = x0 + lw + 30, w = max(100, W - x - 64)
         let now = nowMs()
         let nn = Library.epg.nowNext(c)
         var y = H - 190
@@ -505,11 +513,11 @@ final class InfoBar: NSView {
         if let sh = nn?.now {
             rr(NSRect(x: x, y: y, width: 52, height: 26), 7, T.live)
             text("LIVE", T.f(14, .bold), .white, NSRect(x: x, y: y + 4, width: 52, height: 18), align: .center)
-            text(matchup == nil ? sh.title : c.name, T.f(22, .medium), .white, NSRect(x: x + 64, y: y, width: w - 64, height: 28)); y += 42
-            let bw = min(400, w * 0.6)
+            text(game.map { $0.statusText + "  ·  " + c.name } ?? sh.title, T.f(22, .medium), .white, NSRect(x: x + 64, y: y, width: w - 64, height: 28)); y += 42
+            let bw = min(400, w * 0.45)
             let p = CGFloat(now - sh.start) / CGFloat(max(1, sh.stop - sh.start))
             rr(NSRect(x: x, y: y + 6, width: bw, height: 5), 2.5, NSColor.white.withAlphaComponent(0.3))
-            rr(NSRect(x: x, y: y + 6, width: bw * min(1, max(0, p)), height: 5), 2.5, .white)
+            rr(NSRect(x: x, y: y + 6, width: bw * min(1, max(0, p)), height: 5), 2.5, S.accent)
             text(Fmt.range(sh.start, sh.stop) + "  ·  " + Fmt.left(sh.stop, now), T.f(17), T.ink.withAlphaComponent(0.85), NSRect(x: x + bw + 18, y: y - 4, width: w - bw - 18, height: 24))
             y += 28
         } else {
@@ -518,7 +526,7 @@ final class InfoBar: NSView {
         if let n = nn?.next {
             text("Up next  ·  " + Fmt.ampm(n.start) + "   " + n.title, T.f(17), T.ink.withAlphaComponent(0.75), NSRect(x: x, y: y, width: w, height: 22))
         }
-        text(hint, T.f(16), T.ink.withAlphaComponent(0.7), NSRect(x: W - 420, y: H - 70, width: 384, height: 22), align: .right)
+        text(hint, T.f(13), T.ink.withAlphaComponent(0.7), NSRect(x: 64, y: H - 28, width: max(0, W - 128), height: 20), align: .right)
         ctx.restoreGState()
     }
 }

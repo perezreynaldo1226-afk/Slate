@@ -1,9 +1,23 @@
 import Foundation
 import Security
+import CryptoKit
 
 /// A persistent P-256 signing key. Never silently replace an inaccessible identity.
 enum LinkIdentity {
     private static let tag = Data("Slate.link.identity.v2".utf8)
+    /// Fingerprint of the uncompressed P-256 public key, not a TLS certificate fingerprint.
+    static func fingerprint(_ privateKey: SecKey) throws -> String {
+        guard let publicKey = SecKeyCopyPublicKey(privateKey) else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInvalidKeyRef))
+        }
+        var error: Unmanaged<CFError>?
+        guard let bytes = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else {
+            if let error { throw error.takeRetainedValue() as Error }
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInternalError))
+        }
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+
     static func loadOrCreate() throws -> SecKey {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,

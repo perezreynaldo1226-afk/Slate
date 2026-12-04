@@ -79,3 +79,12 @@ precondition(!LinkIdentity.verify(Data("changed".utf8), signature: signature, pu
 precondition(!LinkIdentity.verify(challenge, signature: signature, publicKey: otherPublicKey))
 precondition(!LinkIdentity.verify(challenge, signature: Data(), publicKey: publicKey))
 print("Device identity: 7 checks passed")
+
+let payload = LinkPairingPayload(fingerprint: String(repeating: "a", count: 64), secret: Data(repeating: 42, count: 32).base64EncodedString())
+guard let encodedPayload = payload.encode(), let decodedPayload = LinkPairingPayload.decode(encodedPayload) else { fatalError("Pairing payload round trip failed") }
+precondition(decodedPayload.fingerprint == payload.fingerprint && decodedPayload.secret == payload.secret)
+precondition(LinkPairingPayload.decode("https://example.com") == nil)
+precondition(LinkPairingPayload.decode("slate-pair:" + String(repeating: "A", count: 1024)) == nil)
+precondition(LinkPairingPayload(fingerprint: "bad", secret: payload.secret).encode() == nil)
+precondition(LinkPairingPayload(fingerprint: payload.fingerprint, secret: "bad").encode() == nil)
+print("Pairing payload: 5 checks passed")

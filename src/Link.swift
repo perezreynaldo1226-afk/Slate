@@ -17,15 +17,20 @@ enum Link {
     private static var listener: NWListener?
     private static weak var root: Root?
     private static var tokens: Set<String> = {
-        if let saved = Secrets.get("link_tokens"), let data = saved.data(using: .utf8),
-           let values = try? JSONDecoder().decode([String].self, from: data) { return Set(values) }
+        if let saved = Secrets.get("link_tokens") {
+            UserDefaults.standard.removeObject(forKey: "link_tokens")
+            guard let data = saved.data(using: .utf8), let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+            return Set(values)
+        }
         let legacy = Set(UserDefaults.standard.stringArray(forKey: "link_tokens") ?? [])
         if persistTokens(legacy) { UserDefaults.standard.removeObject(forKey: "link_tokens") }
         return legacy
     }()
     private static func persistTokens(_ values: Set<String>) -> Bool {
         guard let data = try? JSONEncoder().encode(Array(values)), let value = String(data: data, encoding: .utf8) else { return false }
-        return Secrets.set("link_tokens", value)
+        guard Secrets.set("link_tokens", value) else { return false }
+        UserDefaults.standard.removeObject(forKey: "link_tokens")
+        return true
     }
     static func revokeAll() -> Bool {
         guard persistTokens([]) else { return false }
@@ -111,7 +116,7 @@ enum Link {
             let list = open ? player.channels.map { ["name": $0.name, "url": $0.url] } : []
             return (200, ["open": open, "focus": player.focus, "playing": list, "connections": Pool.open, "connectionLimit": Pool.limit])
         case ("POST", "/play"):
-            guard let url = r.body["url"] as? String, !url.isEmpty else { return (400, [:]) }
+            guard let url = r.body["url"] as? String, let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased(), ["http", "https"].contains(scheme), parsed.host != nil else { return (400, [:]) }
             let c = Playlist.channels.first { $0.url == url }
                 ?? Channel(name: r.body["name"] as? String ?? "From iPhone", group: "", url: url, logo: nil, tvgId: nil, index: Int.max)
             if open { player.playInFocused(c) } else { root.watchAlone(c, zap: Playlist.channels) }

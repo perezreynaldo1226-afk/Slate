@@ -281,6 +281,12 @@ final class Root: NSView {
             .init(title: Loudness.label) { [weak self] in
                 if Loudness.supported { Loudness.on.toggle() }; self?.settings()
             },
+            .init(title: "Revoke all paired phones") { [weak self] in
+                let a = NSAlert(); a.messageText = "Revoke all paired phones?"
+                a.informativeText = "Every phone will need to pair again."
+                a.addButton(withTitle: "Revoke"); a.addButton(withTitle: "Cancel")
+                if a.runModal() == .alertFirstButtonReturn { self?.toast(Link.revokeAll() ? "All phones unlinked" : "Could not save pairing changes") }
+            },
             .init(title: "Playback diagnostics") { [weak self] in self?.showPlaybackDiagnostics() },
             .init(title: "Provider connections: \(Pool.providerLimit)") { [weak self] in
                 let next = Pool.providerLimit % 8 + 1

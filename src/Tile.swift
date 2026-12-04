@@ -48,6 +48,7 @@ enum Pool {
         let w = parked.remove(at: i)
         NotificationCenter.default.post(name: poolChanged, object: nil)
         if w.player.currentItem == nil || w.player.currentItem?.status == .failed { stop(w.player); return nil }
+        w.player.currentItem?.preferredPeakBitRate = 0
         return w.player
     }
 
@@ -76,7 +77,10 @@ enum Pool {
     static var warmCount: Int { parked.count }
     /// The stream Tonight is previewing: kept over others when the pool is full, and a bit sharper.
     static var pinned: String? {
-        didSet { if let u = pinned { peek(u)?.currentItem?.preferredPeakBitRate = 2_500_000 } }
+        didSet {
+            if let old = oldValue, old != pinned { peek(old)?.currentItem?.preferredPeakBitRate = 900_000 }
+            if let u = pinned { peek(u)?.currentItem?.preferredPeakBitRate = 2_500_000 }
+        }
     }
     static func warmPinned(_ url: String) {
         pinned = url
@@ -113,7 +117,7 @@ enum Pool {
         p.replaceCurrentItem(with: nil)
     }
 
-    static func drain() { parked.forEach { stop($0.player) }; parked = [] }
+    static func drain() { pending?.cancel(); pending = nil; lastAsked = ""; parked.forEach { stop($0.player) }; parked = []; NotificationCenter.default.post(name: poolChanged, object: nil) }
 }
 
 /// The label on a tile: the game's score (or the channel) on dark glass, stream health under it when asked,
@@ -521,7 +525,7 @@ final class Tile: NSView {
         guard channel != nil, let p = player else { return }
         applyAudio()
         let item = p.currentItem
-        if paused { health = "Paused"; restyle(); return }
+        if paused { healthySince = nil; waitingSince = nil; health = "Paused"; restyle(); return }
         if p.timeControlStatus == .waitingToPlayAtSpecifiedRate {
             if waitingSince == nil { waitingSince = Date() }
         } else { waitingSince = nil }
@@ -559,6 +563,7 @@ final class Tile: NSView {
             updatePill()
             updateEnhance()
         } else if p.timeControlStatus == .waitingToPlayAtSpecifiedRate && firstFrame != nil {
+            healthySince = nil
             health = "Buffering"
         } else if p.timeControlStatus == .paused && !paused {
             p.play()

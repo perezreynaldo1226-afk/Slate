@@ -10,6 +10,9 @@ final class Slot {
     var game: Game?
     let player = AVPlayer()
     private var stallTimer: Timer?
+    private var retryTask: DispatchWorkItem?
+    private var generation = 0
+    private var wantsPlayback = false
     private var observers: [NSObjectProtocol] = []
     private var statusObs: NSKeyValueObservation?
     var failed = false
@@ -18,11 +21,15 @@ final class Slot {
         channel = c; self.game = game
         player.isMuted = true
         player.automaticallyWaitsToMinimizeStalling = true
-        load()
     }
     deinit { stop() }
 
     func load() {
+        retryTask?.cancel(); retryTask = nil
+        stallTimer?.invalidate()
+        generation += 1
+        let epoch = generation
+        guard wantsPlayback else { return }
         guard let u = URL(string: channel.url) else { failed = true; return }
         let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": Playlist.ua]])
         let item = AVPlayerItem(asset: asset)
@@ -39,8 +46,9 @@ final class Slot {
             }]
         statusObs = item.observe(\.status) { [weak self] it, _ in
             DispatchQueue.main.async {
-                if it.status == .failed { self?.retry() }
-                if it.status == .readyToPlay { self?.failed = false; NotificationCenter.default.post(name: Switcher.changed, object: nil) }
+                guard let self, self.generation == epoch, self.player.currentItem === it else { return }
+                if it.status == .failed { self.retry() }
+                if it.status == .readyToPlay { self.failed = false; NotificationCenter.default.post(name: Switcher.changed, object: nil) }
             }
         }
         player.replaceCurrentItem(with: item)
@@ -50,19 +58,33 @@ final class Slot {
     private var retries = 0
     /// Bad signal: keep the last frame up and reconnect quietly.
     func retry() {
+        guard wantsPlayback, retryTask == nil, !failed else { return }
         retries += 1
-        if retries > 6 { failed = true; NotificationCenter.default.post(name: Switcher.changed, object: nil) }
-        let wait = min(10.0, Double(retries) * 1.5)
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-            guard let self, self.player.currentItem != nil || self.running else { return }
+        if retries > 6 { failed = true; NotificationCenter.default.post(name: Switcher.changed, object: nil); return }
+        let epoch = generation
+        let wait = min(30.0, pow(2.0, Double(retries - 1)))
+        let task = DispatchWorkItem { [weak self] in
+            guard let self, self.generation == epoch, self.wantsPlayback else { return }
+            self.retryTask = nil
             self.load()
         }
+        retryTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: task)
     }
 
     var running: Bool { player.currentItem != nil }
-    func pause() { stallTimer?.invalidate(); player.pause(); player.replaceCurrentItem(with: nil) }
-    func resume() { if !running { retries = 0; load() } else { player.play() } }
-    func stop() { stallTimer?.invalidate(); observers.forEach(NotificationCenter.default.removeObserver); player.pause(); player.replaceCurrentItem(with: nil) }
+    func pause() { stop() }
+    func resume() {
+        wantsPlayback = true
+        if !running { retries = 0; failed = false; load() } else if !failed && retryTask == nil { player.play() }
+    }
+    func stop() {
+        wantsPlayback = false; generation += 1
+        retryTask?.cancel(); retryTask = nil
+        stallTimer?.invalidate(); statusObs?.invalidate(); statusObs = nil
+        observers.forEach(NotificationCenter.default.removeObserver); observers.removeAll()
+        player.pause(); player.replaceCurrentItem(with: nil)
+    }
 
     /// Jump to the live edge.
     func goLive() {
@@ -106,7 +128,7 @@ enum Switcher {
         nc.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { _ in rebalance() }
         nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
             guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let t = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-            if t == .ended { try? AVAudioSession.sharedInstance().setActive(true); current?.goLive(); if !paused { current?.player.play() } }
+            if t == .ended { try? AVAudioSession.sharedInstance().setActive(true); if !paused { current?.goLive() } }
         }
         nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { n in
             guard let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
@@ -169,7 +191,7 @@ enum Switcher {
         post()
     }
 
-    static func closeAll() { slots.forEach { $0.stop() }; slots = []; active = 0; paused = false; post() }
+    static func closeAll() { slots.forEach { $0.stop() }; slots = []; active = 0; paused = false; save(); post() }
 
     /// Leave the app without picture-in-picture: the background picks stop after 30 s.
     private static var bgTimer: Timer?
@@ -186,9 +208,10 @@ enum Switcher {
         for (i, s) in slots.enumerated() {
             let on = i == active
             s.player.isMuted = !on
+            s.player.currentItem?.preferredPeakBitRate = on ? (lowData ? 1_800_000 : 0) : 900_000
             if on { if !paused { s.resume() } }
             else if lean || UIApplication.shared.applicationState == .background { s.pause() }
-            else { s.resume() }
+            else { s.resume(); s.player.currentItem?.preferredPeakBitRate = 900_000 }
         }
     }
 

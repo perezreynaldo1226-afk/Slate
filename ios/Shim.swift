@@ -30,11 +30,16 @@ enum Secrets {
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
         var v: String?
-        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data { v = String(data: d, encoding: .utf8) }
-        cache[k] = v ?? ""
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecSuccess, let d = out as? Data { v = String(data: d, encoding: .utf8); cache[k] = v ?? "" }
+        else if status == errSecItemNotFound { cache[k] = "" }
         return (v?.isEmpty ?? true) ? nil : v
     }
-    static func set(_ k: String, _ v: String?) { let v = v ?? ""; cache[k] = v; save(k, v) }
+    static func set(_ k: String, _ v: String?) {
+        if let v, !v.isEmpty { _ = storeVerified(k, v); return }
+        let status = SecItemDelete(base(k) as CFDictionary)
+        if status == errSecSuccess || status == errSecItemNotFound { cache[k] = "" }
+    }
     // Update atomically where possible; do not delete the previous value on failure.
     static func storeVerified(_ k: String, _ v: String) -> Bool {
         let q = base(k)
@@ -50,14 +55,7 @@ enum Secrets {
         cache[k] = v
         return true
     }
-    @discardableResult private static func save(_ k: String, _ v: String) -> Bool {
-        SecItemDelete(base(k) as CFDictionary)
-        if v.isEmpty { return true }
-        var a = base(k)
-        a[kSecValueData as String] = Data(v.utf8)
-        a[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(a as CFDictionary, nil) == errSecSuccess
-    }
+
 }
 
 /// gzip → file, streamed (guides are big). iOS has no gunzip tool, so: skip the gzip header, inflate raw deflate.

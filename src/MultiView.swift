@@ -160,13 +160,13 @@ final class MultiView: NSView {
             if zoomed || n == 1 {
                 r = bounds
             } else if bigMode {
-                let g: CGFloat = 6, smalls = CGFloat(n - 1)
-                let bw = n == 3 ? W * 2 / 3 : W * 3 / 4
-                if i == focus { r = NSRect(x: 0, y: 0, width: bw, height: H) }
+                let g: CGFloat = 12, smalls = CGFloat(n - 1)
+                let bw = (W - 3 * g) * (n == 3 ? 0.66 : 0.72)
+                if i == focus { r = NSRect(x: g, y: g, width: bw, height: max(0, H - 2 * g)) }
                 else {
                     let k = CGFloat(((i - focus) % n + n) % n - 1) // the next one is on top
-                    let sh = (H - (smalls - 1) * g) / smalls
-                    r = NSRect(x: bw + g, y: k * (sh + g), width: W - bw - g, height: sh)
+                    let sh = max(0, (H - (smalls + 1) * g) / smalls)
+                    r = NSRect(x: bw + 2 * g, y: g + k * (sh + g), width: max(0, W - bw - 3 * g), height: sh)
                 }
             } else if n == 2 {
                 let g: CGFloat = 12, w = (W - 3 * g) / 2, h = w * 9 / 16

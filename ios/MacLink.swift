@@ -1,6 +1,12 @@
 import Network
 import UIKit
 
+private final class SlateLinkSessionDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 /// Finds Slate on your Mac over Wi-Fi (Bonjour _slate._tcp) and talks to it with plain HTTP + JSON. See src/Link.swift.
 enum MacLink {
     static let changed = Notification.Name("maclink.changed")
@@ -10,6 +16,12 @@ enum MacLink {
     private(set) static var macFocus = 0
     private static var browser: NWBrowser?
     private static var resolving: NWConnection?
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config, delegate: SlateLinkSessionDelegate(), delegateQueue: nil)
+    }()
 
     static var token: String? { get { Secrets.get("mac_token") } set { Secrets.set("mac_token", newValue) } }
     static var paired: Bool { token != nil }
@@ -24,7 +36,7 @@ enum MacLink {
         let p = NWParameters(); p.includePeerToPeer = false
         let b = NWBrowser(for: .bonjour(type: "_slate._tcp", domain: nil), using: p)
         b.browseResultsChangedHandler = { results, _ in
-            if let r = results.first { resolve(r.endpoint) } else { DispatchQueue.main.async { host = nil; post() } }
+            if let r = results.first { resolve(r.endpoint) } else { resolving?.cancel(); resolving = nil; host = nil; macOpen = false; macPlaying = []; post() }
         }
         b.stateUpdateHandler = { s in if case .failed = s { DispatchQueue.main.async { browser = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: start) } } }
         b.start(queue: .main)
@@ -42,7 +54,7 @@ enum MacLink {
             if case .hostPort(let h, let port)? = c.currentPath?.remoteEndpoint {
                 var hs = "\(h)"
                 if let pct = hs.firstIndex(of: "%") { hs = String(hs[..<pct]) }
-                DispatchQueue.main.async { host = "\(hs):\(port.rawValue)"; post(); refresh() }
+                DispatchQueue.main.async { guard resolving === c else { return }; host = "\(hs):\(port.rawValue)"; post(); refresh() }
             }
             c.cancel()
         }
@@ -55,13 +67,15 @@ enum MacLink {
         guard let host, let u = URL(string: "http://\(host)\(path)") else { done(0, [:]); return }
         var r = URLRequest(url: u, timeoutInterval: 6)
         r.httpMethod = method
-        if let token { r.setValue(token, forHTTPHeaderField: "X-Slate-Token") }
+        let requestToken = token
+        if path != "/pair", let requestToken { r.setValue(requestToken, forHTTPHeaderField: "X-Slate-Token") }
         if let body { r.httpBody = try? JSONSerialization.data(withJSONObject: body); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        URLSession.shared.dataTask(with: r) { d, resp, _ in
+        session.dataTask(with: r) { d, resp, _ in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
             DispatchQueue.main.async {
-                if code == 401 && path != "/pair" { token = nil; post() }
+                guard Self.host == host, token == requestToken else { done(0, [:]); return }
+                if code == 401 && path != "/pair" { macOpen = false; macPlaying = []; post() }
                 done(code, j)
             }
         }.resume()

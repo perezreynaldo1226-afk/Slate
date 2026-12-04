@@ -38,6 +38,7 @@ enum Link {
         UserDefaults.standard.removeObject(forKey: "link_tokens")
         return true
     }
+    private static var connections: [ObjectIdentifier: NWConnection] = [:]
     private static var pairingFailures = 0
     private static var pairingLockedUntil = Date.distantPast
     private static var code: (value: String, until: Date)?
@@ -49,8 +50,18 @@ enum Link {
         guard let l = try? NWListener(using: p, on: port) else { NSLog("SlateLink: no listener"); return }
         l.service = NWListener.Service(name: "Slate", type: "_slate._tcp")
         l.newConnectionHandler = { c in
+            guard connections.count < 16 else { c.cancel(); return }
+            let id = ObjectIdentifier(c)
+            connections[id] = c
+            c.stateUpdateHandler = { state in
+                switch state {
+                case .cancelled: connections.removeValue(forKey: id)
+                case .failed: connections.removeValue(forKey: id); c.cancel()
+                default: break
+                }
+            }
             c.start(queue: .main)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { c.cancel() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { c.cancel(); connections.removeValue(forKey: id) }
             read(c, Data())
         }
         l.stateUpdateHandler = { s in NSLog("SlateLink listener \(s)"); if case .failed = s { l.cancel(); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { start(r) } } }
@@ -65,7 +76,7 @@ enum Link {
             var buf = buf
             if let data { buf.append(data) }
             if let req = parse(buf) { respond(c, handle(req)); return }
-            if done || err != nil || buf.count > 1_000_000 { c.cancel(); return }
+            if done || err != nil || buf.count > 81_920 { c.cancel(); return }
             read(c, buf)
         }
     }
@@ -76,13 +87,17 @@ enum Link {
         guard let end = d.range(of: Data("\r\n\r\n".utf8)), let head = String(data: d[..<end.lowerBound], encoding: .utf8) else { return nil }
         let lines = head.components(separatedBy: "\r\n")
         let first = lines[0].split(separator: " ")
-        guard first.count >= 2, !first[1].isEmpty, first[1].first == "/" else { return nil }
+        guard end.lowerBound <= 16_384, first.count == 3, ["GET", "POST"].contains(String(first[0])), first[1].first == "/", first[2] == "HTTP/1.1" || first[2] == "HTTP/1.0" else { return nil }
         var h: [String: String] = [:]
         for l in lines.dropFirst() { if let i = l.firstIndex(of: ":") { h[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces) } }
-        let len = Int(h["content-length"] ?? "0") ?? 0
+        guard h["transfer-encoding"] == nil, let len = Int(h["content-length"] ?? "0") else { return nil }
         let bodyData = d[end.upperBound...]
         guard len >= 0, len <= 65_536, bodyData.count >= len else { return nil }
-        let body = (try? JSONSerialization.jsonObject(with: Data(bodyData.prefix(len)))) as? [String: Any] ?? [:]
+        var body: [String: Any] = [:]
+        if len > 0 {
+            guard let parsed = (try? JSONSerialization.jsonObject(with: Data(bodyData.prefix(len)))) as? [String: Any] else { return nil }
+            body = parsed
+        }
         return Request(method: String(first[0]), path: String(first[1].split(separator: "?", omittingEmptySubsequences: false)[0]), headers: h, body: body)
     }
 

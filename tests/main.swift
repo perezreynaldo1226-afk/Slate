@@ -56,3 +56,26 @@ precondition(old != replacement)
 precondition(!enrollment.consume(old, now: epoch))
 precondition(enrollment.consume(replacement, now: epoch))
 print("Secure enrollment: 10 checks passed")
+
+import Security
+let identityAttributes: [String: Any] = [
+    kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+    kSecAttrKeySizeInBits as String: 256
+]
+guard let signingKey = SecKeyCreateRandomKey(identityAttributes as CFDictionary, nil),
+      let otherKey = SecKeyCreateRandomKey(identityAttributes as CFDictionary, nil),
+      let publicKey = SecKeyCopyPublicKey(signingKey),
+      let otherPublicKey = SecKeyCopyPublicKey(otherKey) else { fatalError("Identity test key generation failed") }
+let challenge = Data("Slate identity test".utf8)
+let signature = try LinkIdentity.sign(challenge, using: signingKey)
+let fingerprint = try LinkIdentity.fingerprint(signingKey)
+let repeatedFingerprint = try LinkIdentity.fingerprint(signingKey)
+let otherFingerprint = try LinkIdentity.fingerprint(otherKey)
+precondition(fingerprint.count == 64)
+precondition(fingerprint == repeatedFingerprint)
+precondition(fingerprint != otherFingerprint)
+precondition(LinkIdentity.verify(challenge, signature: signature, publicKey: publicKey))
+precondition(!LinkIdentity.verify(Data("changed".utf8), signature: signature, publicKey: publicKey))
+precondition(!LinkIdentity.verify(challenge, signature: signature, publicKey: otherPublicKey))
+precondition(!LinkIdentity.verify(challenge, signature: Data(), publicKey: publicKey))
+print("Device identity: 7 checks passed")

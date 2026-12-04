@@ -69,6 +69,7 @@ final class Slot {
     /// Bad signal: keep the last frame up and reconnect quietly.
     func retry() {
         guard wantsPlayback, retryTask == nil, !failed else { return }
+        healthyTimer?.invalidate()
         retries += 1
         if retries > 6 { failed = true; NotificationCenter.default.post(name: Switcher.changed, object: nil); return }
         let epoch = generation
@@ -85,9 +86,29 @@ final class Slot {
     }
 
     var running: Bool { player.currentItem != nil }
+    var diagnosticState: String {
+        if failed { return "Recovery exhausted" }
+        if retryTask != nil { return "Reconnecting" }
+        if !running { return "Disconnected" }
+        if !wantsPlayback { return "Paused" }
+        switch player.timeControlStatus {
+        case .playing: return "Playing"
+        case .waitingToPlayAtSpecifiedRate: return "Buffering"
+        case .paused: return "Waiting"
+        @unknown default: return "Unknown"
+        }
+    }
+    var diagnosticSummary: String {
+        let rate = player.currentItem?.accessLog()?.events.last?.observedBitrate ?? 0
+        let mbps = rate.isFinite && rate > 0 ? String(format: "%.1f Mbps observed", rate / 1_000_000) : "Bitrate unavailable"
+        return "\(diagnosticState) · \(mbps) · retries \(min(retries, 6))/6"
+    }
+    func retryManually() {
+        stop(); retries = 0; failed = false; resume()
+    }
     func suspendPlayback() {
         wantsPlayback = false; retryGeneration += 1
-        retryTask?.cancel(); retryTask = nil; stallTimer?.invalidate()
+        retryTask?.cancel(); retryTask = nil; stallTimer?.invalidate(); healthyTimer?.invalidate()
         player.pause()
     }
     func pause() { stop() }
@@ -107,8 +128,17 @@ final class Slot {
 
     /// Jump to the live edge.
     func goLive() {
-        guard let item = player.currentItem, let r = item.seekableTimeRanges.last?.timeRangeValue else { player.play(); return }
-        player.seek(to: CMTimeRangeGetEnd(r) - CMTime(seconds: 3, preferredTimescale: 600)) { _ in self.player.play() }
+        guard wantsPlayback, let item = player.currentItem else { return }
+        guard let r = item.seekableTimeRanges.last?.timeRangeValue else { player.play(); return }
+        let start = CMTimeGetSeconds(r.start), end = CMTimeGetSeconds(CMTimeRangeGetEnd(r))
+        guard start.isFinite, end.isFinite, end > start else { return }
+        let epoch = generation
+        player.seek(to: CMTime(seconds: max(start, end - 3), preferredTimescale: 600)) { [weak self] ok in
+            DispatchQueue.main.async {
+                guard let self, ok, self.generation == epoch, self.wantsPlayback else { return }
+                self.player.play()
+            }
+        }
     }
     @discardableResult func skip(_ s: Double, completion: @escaping (Bool) -> Void = { _ in }) -> Bool {
         guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { completion(false); return false }
@@ -117,8 +147,9 @@ final class Slot {
         guard start.isFinite, end.isFinite, now.isFinite, end > start else { completion(false); return false }
         let target = max(start, min(end, now + s))
         guard abs(target - now) > 0.1 else { completion(false); return false }
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)) { ok in
-            DispatchQueue.main.async { completion(ok) }
+        let epoch = generation
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)) { [weak self] ok in
+            DispatchQueue.main.async { completion(ok && self?.generation == epoch) }
         }
         return true
     }
@@ -134,7 +165,7 @@ enum Switcher {
 
     private static let path = NWPathMonitor()
     private(set) static var cellular = false
-    private(set) static var wifi = true
+    private(set) static var wifi = false
     static var lowData: Bool { cellular && Prefs.dataSaver }
     /// Only the stream on screen runs: Low Power Mode, a hot phone, or data saver on cellular.
     static var lean: Bool {
@@ -165,6 +196,18 @@ enum Switcher {
         remote()
     }
 
+    static var diagnosticReport: String {
+        let network = wifi ? "Wi-Fi / Ethernet" : cellular ? "Cellular" : "Other / unavailable"
+        let connected = slots.filter { $0.running }.count
+        let lines = slots.enumerated().map { i, slot in
+            "Pick \(i + 1)\(i == active ? " (selected)" : ""): \(slot.diagnosticSummary)"
+        }
+        return (["Network: \(network)", "Connected picks: \(connected)/\(Prefs.connectionLimit)", "Resource saving: \(lean ? "On" : "Off")"] + lines).joined(separator: "\n")
+    }
+    static func retryCurrent() {
+        guard let current else { return }
+        paused = false; current.retryManually(); rebalance(); post()
+    }
     static func post() { NotificationCenter.default.post(name: changed, object: nil); nowPlaying() }
 
     /// Open a channel: already a pick → flip to it; otherwise it takes the place of the one on screen (or becomes the first pick).
@@ -201,8 +244,9 @@ enum Switcher {
     }
 
     static func select(_ i: Int) {
-        guard slots.indices.contains(i), i != active || paused else { return }
+        guard slots.indices.contains(i), i != active || paused || slots[i].failed else { return }
         active = i; paused = false
+        if slots[i].failed { slots[i].retryManually() }
         Haptic.tick()
         rebalance(); post()
     }
@@ -220,26 +264,23 @@ enum Switcher {
 
     static func closeAll() { slots.forEach { $0.stop() }; slots = []; active = 0; paused = false; save(); post() }
 
-    /// Leave the app without picture-in-picture: the background picks stop after 30 s.
-    private static var bgTimer: Timer?
+    /// Keep the selected stream available for PiP or background audio; release other picks immediately.
+    private static var backgrounded = false
     static func enteredBackground(pip: Bool) {
-        bgTimer?.invalidate()
-        bgTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { _ in
-            for (i, s) in slots.enumerated() where i != active { s.pause() }
-        }
+        backgrounded = true; rebalance(); post()
     }
-    static func enteredForeground() { bgTimer?.invalidate(); rebalance() }
+    static func enteredForeground() { backgrounded = false; rebalance(); post() }
 
     /// Sound only on the picked stream; background ones paused when the phone should save power.
     static func rebalance() {
-        let limit = lean || UIApplication.shared.applicationState == .background ? 1 : Prefs.connectionLimit
-        let allowed = Set(([active] + slots.indices.filter { $0 != active }).prefix(limit))
+        let limit = lean || backgrounded || UIApplication.shared.applicationState == .background ? 1 : Prefs.connectionLimit
+        let allowed = PlaybackPolicy.allowed(count: slots.count, selected: active, limit: limit)
         for (i, s) in slots.enumerated() where !allowed.contains(i) { s.pause() }
         for (i, s) in slots.enumerated() {
             let on = i == active
             s.player.isMuted = !on
             s.player.currentItem?.preferredPeakBitRate = on ? (lowData ? 1_800_000 : 0) : 900_000
-            if on { if !paused { s.resume() } }
+            if on { if paused { s.suspendPlayback() } else { s.resume(); s.player.currentItem?.preferredPeakBitRate = lowData ? 1_800_000 : 0 } }
             else if !allowed.contains(i) { continue }
             else { s.resume(); s.player.currentItem?.preferredPeakBitRate = 900_000 }
         }

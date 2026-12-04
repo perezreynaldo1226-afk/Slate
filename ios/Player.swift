@@ -41,6 +41,7 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
     private let back = UIButton(type: .system), liveB = UIButton(type: .system)
     private let flipB = UIButton(configuration: .filled())
     private let macB = glassButton("desktopcomputer", "Send to Mac")
+    private let optionsB = glassButton("ellipsis", "Playback options", size: 44)
     private let toast = PaddedLabel()
     private let scoreBox = PaddedLabel()
     private let below = UIScrollView()
@@ -87,9 +88,11 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         super.viewWillAppear(a)
         UIApplication.shared.isIdleTimerDisabled = true      // screen stays on while watching
         refresh()
+        showControls()
     }
     override func viewDidDisappear(_ a: Bool) {
         super.viewDidDisappear(a)
+        hideTimer?.invalidate()
         UIApplication.shared.isIdleTimerDisabled = false
         MiniBar.shared.refresh()
     }
@@ -163,7 +166,11 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         macB.addAction(UIAction { [weak self] _ in self?.sendToMac() }, for: .touchUpInside)
         macB.isHidden = !(MacLink.paired && MacLink.found)
         NotificationCenter.default.addObserver(forName: MacLink.changed, object: nil, queue: .main) { [weak self] _ in self?.macB.isHidden = !(MacLink.paired && MacLink.found) }
-        let top = hstack([close, vstack([titleL, subL], 1), UIView(), flipB, macB, route, pipB], 10)
+        titleL.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        subL.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        titleL.lineBreakMode = .byTruncatingTail; subL.lineBreakMode = .byTruncatingTail
+        optionsB.showsMenuAsPrimaryAction = true
+        let top = hstack([close, vstack([titleL, subL], 1), flipB, route, optionsB], 8)
         top.translatesAutoresizingMaskIntoConstraints = false; controls.addSubview(top)
 
         pauseB.tintColor = .white; pauseB.backgroundColor = UIColor(white: 1, alpha: 0.18); pauseB.layer.cornerRadius = 32
@@ -171,8 +178,11 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         back.tintColor = .white; back.setImage(icon("gobackward.10", 26), for: .normal); back.accessibilityLabel = "Back 10 seconds"
         back.addAction(UIAction { [weak self] _ in Switcher.current?.skip(-10) { ok in self?.flash(ok ? "Seeked" : "Rewind unavailable") } }, for: .touchUpInside)
         liveB.tintColor = .white; liveB.setTitle("Go live ›", for: .normal); liveB.titleLabel?.font = S.font(14, .bold)
-        liveB.addAction(UIAction { [weak self] _ in Switcher.current?.goLive(); self?.flash("Live") }, for: .touchUpInside)
-        let mid = hstack([back, pauseB, liveB], 48)
+        liveB.addAction(UIAction { [weak self] _ in Switcher.current?.goLive(); self?.showControls() }, for: .touchUpInside)
+        let mid = hstack([back, pauseB, liveB], 28)
+        back.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        back.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        liveB.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         mid.translatesAutoresizingMaskIntoConstraints = false; controls.addSubview(mid)
 
         scoreBox.inset = UIEdgeInsets(top: 8, left: 14, bottom: 8, right: 14)
@@ -237,7 +247,12 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         [tap, dbl, pan, pinch].forEach { $0.delegate = self; view.addGestureRecognizer($0) }
     }
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive t: UITouch) -> Bool {
-        !(t.view is UIControl) && video.frame.contains(t.location(in: view))
+        var target = t.view
+        while let v = target {
+            if v is UIControl || v is AVRoutePickerView { return false }
+            target = v.superview
+        }
+        return video.frame.contains(t.location(in: view))
     }
 
     @objc private func tapped(_ g: UITapGestureRecognizer) { toggleControls() }
@@ -338,7 +353,11 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         pauseB.setImage(icon(Switcher.paused ? "play.fill" : "pause.fill", 26), for: .normal)
         pauseB.accessibilityLabel = Switcher.paused ? "Play" : "Pause"
         flipB.isHidden = Switcher.slots.count < 2
-        flipB.configuration?.title = "\(Switcher.active + 1) / \(Switcher.slots.count)"
+        flipB.configuration?.title = "\(Switcher.active + 1)/\(Switcher.slots.count)"
+        var actions = [UIAction(title: Prefs.fill ? "Fit video" : "Fill screen", image: icon("arrow.up.left.and.arrow.down.right")) { [weak self] _ in self?.toggleFill(); self?.refresh() }]
+        if pip != nil { actions.append(UIAction(title: "Picture in picture", image: icon("pip.enter")) { [weak self] _ in self?.togglePiP() }) }
+        if MacLink.paired && MacLink.found { actions.append(UIAction(title: "Send to Mac", image: icon("desktopcomputer")) { [weak self] _ in self?.sendToMac() }) }
+        optionsB.menu = UIMenu(children: actions)
         refreshInfo()
     }
 
@@ -359,7 +378,7 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
             let c = Card(); c.backgroundColor = UIColor(argb: 0xFF2A1414)
             c.stack.addArrangedSubview(label("This stream isn't loading", S.font(15, .semibold)))
             c.stack.addArrangedSubview(label("The channel may be down, or your provider limits how many streams play at once. Try removing a pick.", S.font(13), S.dim, lines: 0))
-            c.stack.addArrangedSubview(SetupVC.small("arrow.clockwise", "Try again") { s.failed = false; s.load() })
+            c.stack.addArrangedSubview(SetupVC.small("arrow.clockwise", "Try again") { Switcher.retryCurrent() })
             belowStack.addArrangedSubview(c)
         }
         if let g { belowStack.addArrangedSubview(scoreCard(g)) }
@@ -370,11 +389,13 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
             if let n = nn.next { c.stack.addArrangedSubview(label("Next at \(timeText(n.start)): \(n.title)", S.font(13), S.ink2, lines: 2)) }
             belowStack.addArrangedSubview(c)
         }
-        for b in bets { belowStack.addArrangedSubview(BetCard(b)) }
-
-        belowStack.addArrangedSubview(section("Your picks · \(Switcher.slots.count) of \(Switcher.max)"))
+        belowStack.addArrangedSubview(section("Game switcher · \(Switcher.slots.count) of \(Switcher.max)"))
         belowStack.addArrangedSubview(picksRow())
-        belowStack.addArrangedSubview(label("All picks keep playing muted, so flipping is instant. Swipe the video sideways, or tap one. Long-press to replace or remove.", S.font(12), S.faint, lines: 0))
+        belowStack.addArrangedSubview(label("Swipe sideways or tap a pick to switch. Long-press to replace or remove. Background picks stay warm when your connection and settings allow.", S.font(12), S.faint, lines: 0))
+        if !bets.isEmpty {
+            belowStack.addArrangedSubview(section("DeVig · \(bets.count)"))
+            for b in bets { belowStack.addArrangedSubview(BetCard(b)) }
+        }
     }
 
     private func scoreCard(_ g: Game) -> UIView {
@@ -397,12 +418,12 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         var items: [UIView] = []
         for (i, s) in Switcher.slots.enumerated() {
             let on = i == Switcher.active
-            let n = label("\(i + 1)", S.font(12, .heavy), on ? S.bg : S.dim)
-            let t = label(s.game.map { "\($0.awayShort) @ \($0.homeShort)" } ?? s.channel.name, S.font(13, .semibold), on ? S.bg : S.ink)
-            let st = label(s.failed ? "Not loading" : (s.game?.scoreLine ?? (s.running ? (on ? "Watching" : "Warm") : "Paused")), S.font(11), on ? S.bg.withAlphaComponent(0.7) : (s.failed ? S.live : S.dim))
+            let n = label("\(i + 1)", S.font(12, .heavy), on ? UIColor.white : S.dim)
+            let t = label(s.game.map { "\($0.awayShort) @ \($0.homeShort)" } ?? s.channel.name, S.font(13, .semibold), on ? UIColor.white : S.ink)
+            let st = label(s.failed ? "Not loading" : (s.game?.scoreLine ?? (s.running ? (on ? "Watching" : "Warm") : "Paused")), S.font(11), on ? UIColor.white.withAlphaComponent(0.85) : (s.failed ? S.live : S.dim))
             let body = vstack([n, t, st], 2)
             let b = RowButton(body, insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 12))
-            b.backgroundColor = on ? S.ink : S.card; b.layer.cornerRadius = 14; b.layer.cornerCurve = .continuous
+            b.backgroundColor = on ? S.accent : S.card; b.layer.borderWidth = 1 / UIScreen.main.scale; b.layer.borderColor = S.line.cgColor; b.layer.cornerRadius = 14; b.layer.cornerCurve = .continuous
             b.tap = { Switcher.select(i) }
             b.accessibilityLabel = "Pick \(i + 1), \(t.text ?? "")"
             b.addInteraction(UIContextMenuInteraction(delegate: SlotMenu.shared))
@@ -411,7 +432,7 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         }
         if Switcher.slots.count < Switcher.max {
             let add = RowButton(vstack([UIImageView(image: icon("plus", 18)), label("Add", S.font(13, .semibold))], 4, align: .center), insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 12))
-            add.tintColor = S.ink; add.layer.cornerRadius = 14; add.layer.borderWidth = 1.5; add.layer.borderColor = S.faint.cgColor
+            add.tintColor = S.accent; add.layer.cornerRadius = 14; add.layer.borderWidth = 1.5; add.layer.borderColor = S.faint.cgColor
             add.tap = { [weak self] in self?.choose(nil) }
             add.accessibilityLabel = "Add a pick"
             items.append(add)

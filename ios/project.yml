@@ -24,6 +24,9 @@ targets:
       - path: ../src/Games.swift
       - path: ../src/Scores.swift
       - path: ../src/Library.swift
+      - path: ../src/LinkPairingPayload.swift
+      - path: ../src/LinkTrust.swift
+      - path: ../src/LinkTLS.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.slate.phone

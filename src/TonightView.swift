@@ -127,8 +127,8 @@ final class TonightView: Canvas {
             lab.append((t, NSPoint(x: pad, y: y)))
             y += 28
             let gap: CGFloat = 16
-            let cols = max(2, Int((cw + gap) / (240 + gap)))
-            let w = (cw - gap * CGFloat(cols - 1)) / CGFloat(cols), h = w * 9 / 16 + 58
+            let cols = max(1, Int((cw + gap) / (260 + gap)))
+            let w = (cw - gap * CGFloat(cols - 1)) / CGFloat(cols), h = w * 9 / 16 + 72
             for (i, g) in list.enumerated() {
                 out.append(Spot(kind: .card, game: g, r: NSRect(x: pad + CGFloat(i % cols) * (w + gap), y: y + CGFloat(i / cols) * (h + gap), width: w, height: h)))
             }
@@ -151,20 +151,20 @@ final class TonightView: Canvas {
                 return ea != eb ? ea < eb : a.start < b.start
             }
             if let h = live.first {
-                let sideW: CGFloat = cw >= 860 ? min(380, cw * 0.34) : 0
+                let sideW: CGFloat = cw >= 860 && live.count > 1 ? min(380, cw * 0.34) : 0
                 let hw = cw - (sideW > 0 ? sideW + 20 : 0), hh = min(hw * 9 / 16, 470)
                 out.append(Spot(kind: .hero, game: h, r: NSRect(x: pad, y: y, width: hw, height: hh)))
                 let others = Array(live.dropFirst())
                 if sideW > 0 && !others.isEmpty {
                     let x = pad + hw + 20
                     lab.append((others.first.map(Scores.close) == true ? "CLOSE GAMES NOW" : "ALSO LIVE", NSPoint(x: x, y: y)))
-                    let fit = max(1, Int((hh - 26 + 8) / (60 + 8)))
+                    let fit = max(1, Int((hh - 26 + 10) / 82))
                     for (i, g) in others.prefix(fit).enumerated() {
-                        out.append(Spot(kind: .row, game: g, r: NSRect(x: x, y: y + 26 + CGFloat(i) * 68, width: sideW, height: 60)))
+                        out.append(Spot(kind: .row, game: g, r: NSRect(x: x, y: y + 26 + CGFloat(i) * 82, width: sideW, height: 72)))
                     }
                 }
                 y += hh + 34
-                grid("ALL LIVE  ·  \(others.count)", others)
+                grid("MORE LIVE  ·  \(others.count)", others)
             }
             let tomorrow6 = Calendar.current.date(bySettingHour: 6, minute: 0, second: 0, of: Date().addingTimeInterval(86400))!
             let cut = Int64(tomorrow6.timeIntervalSince1970 * 1000)
@@ -232,7 +232,7 @@ final class TonightView: Canvas {
         NSRect(x: 0, y: headH, width: W, height: H - headH).clip()
         let dy = headH - scrollY
         for (t, p) in labels where p.y + dy > headH - 30 && p.y + dy < H {
-            text(t, S.f(11, .bold), S.faint, NSRect(x: p.x, y: p.y + dy, width: 400, height: 14), kern: 0.8)
+            text(t, S.f(13, .bold), S.ink2, NSRect(x: p.x, y: p.y + dy, width: 400, height: 14), kern: 0.8)
         }
         for (i, sp) in spots.enumerated() {
             let r = sp.r.offsetBy(dx: 0, dy: dy)
@@ -243,7 +243,7 @@ final class TonightView: Canvas {
             case .row: row(sp.game, r, hot: hot); pressable(r, 10)
             case .card: card(sp.game, r, hot: hot); pressable(r, 10)
             }
-            if ring { rrStroke(r.insetBy(dx: -3, dy: -3), sp.kind == .hero ? 16 : 12, S.amber, 2) }
+            if ring { rrStroke(r.insetBy(dx: -3, dy: -3), sp.kind == .hero ? 16 : 12, S.accent, 2) }
         }
         if let e = empty {
             let y = headH + max(60, (H - headH) * 0.28)
@@ -270,9 +270,9 @@ final class TonightView: Canvas {
         if n > 0 {
             let t = "Watch \(n)", w = textWidth(t, S.f(13, .semibold)) + 44
             watchRect = NSRect(x: right - w, y: 30, width: w, height: 30)
-            rr(watchRect, 8, S.amber); pressable(watchRect)
-            sym("play.fill", 10, S.bg, NSRect(x: watchRect.minX + 12, y: watchRect.minY + 10, width: 10, height: 10))
-            text(t, S.f(13, .semibold), S.bg, NSRect(x: watchRect.minX + 28, y: watchRect.minY + 7, width: w - 34, height: 17))
+            rr(watchRect, 8, S.accent); pressable(watchRect)
+            sym("play.fill", 10, .white, NSRect(x: watchRect.minX + 12, y: watchRect.minY + 10, width: 10, height: 10))
+            text(t, S.f(13, .semibold), .white, NSRect(x: watchRect.minX + 28, y: watchRect.minY + 7, width: w - 34, height: 17))
             right = watchRect.minX - 10
         }
         let sw = min(300, max(180, right - pad - tw - 180))
@@ -381,9 +381,9 @@ final class TonightView: Canvas {
         text(line, S.f(13, .medium), S.live.blended(withFraction: 0.35, of: .white) ?? S.live, NSRect(x: 22, y: base - 14, width: b.width - 180, height: 17))
         let w: CGFloat = 96
         let br = NSRect(x: b.width - w - 18, y: base - 22, width: w, height: 30)
-        rr(br, 8, NSColor.white.withAlphaComponent(0.94))
-        sym("play.fill", 10, S.bg, NSRect(x: br.minX + 16, y: br.minY + 10, width: 10, height: 10))
-        text("Watch", S.f(13, .semibold), S.bg, NSRect(x: br.minX + 32, y: br.minY + 7, width: 60, height: 17))
+        rr(br, 8, S.accent)
+        sym("play.fill", 10, .white, NSRect(x: br.minX + 16, y: br.minY + 10, width: 10, height: 10))
+        text("Watch", S.f(13, .semibold), .white, NSRect(x: br.minX + 32, y: br.minY + 7, width: 60, height: 17))
     }
 
     private func row(_ g: Game, _ r: NSRect, hot: Bool) {
@@ -392,26 +392,27 @@ final class TonightView: Canvas {
         (close ? S.amber : S.live).setFill()
         NSBezierPath(ovalIn: NSRect(x: r.minX + 14, y: r.midY - 3.5, width: 7, height: 7)).fill()
         let x = r.minX + 32, ch = g.channels.first?.name ?? ""
-        let chW = min(90, textWidth(ch, S.f(11, .medium)) + 4)
+        let chW: CGFloat = 0
         text(scoreLine(g), S.num(13, .semibold), tick(g, S.ink).0, NSRect(x: x, y: r.minY + 12, width: r.width - 50 - chW, height: 17))
         text(detail(g, nowMs()) + (close ? "  ·  close" : ""), S.f(12), close ? S.amber : S.dim, NSRect(x: x, y: r.minY + 32, width: r.width - 50 - chW, height: 16))
-        text(ch, S.f(11, .medium), S.faint, NSRect(x: r.maxX - 12 - chW, y: r.minY + 22, width: chW, height: 15), align: .right)
+        text(ch, S.f(11, .medium), S.faint, NSRect(x: x, y: r.minY + 51, width: r.width - 50, height: 15), align: .left)
     }
 
     private func card(_ g: Game, _ r: NSRect, hot: Bool) {
         let now = nowMs(), t = thumb(r)
+        rr(r, 12, hot ? S.cardHi : S.card)
         poster(g, t, radius: 10, big: false)
-        if hot { rrStroke(t, 10, NSColor.white.withAlphaComponent(0.35), 1.5) }
+        if hot { rrStroke(r, 12, S.accent, 1.5) }
         if g.live(now) && !g.replay { label("LIVE", .white, S.live, at: NSPoint(x: t.minX + 8, y: t.minY + 8), size: 10) }
         else if g.replay { label("REPLAY", S.ink, NSColor.black.withAlphaComponent(0.55), at: NSPoint(x: t.minX + 8, y: t.minY + 8), size: 10) }
         else { label(Fmt.ampm(g.kickoff), S.ink, NSColor.black.withAlphaComponent(0.55), at: NSPoint(x: t.minX + 8, y: t.minY + 8), size: 10) }
         if Scores.close(g) { label("CLOSE", S.bg, S.amber, at: NSPoint(x: t.maxX - 60, y: t.minY + 8), size: 10) }
         betRibbon(g, t)
-        text(scoreLine(g), S.num(13, .semibold), tick(g, S.ink).0, NSRect(x: r.minX + 2, y: t.maxY + 10, width: r.width - 4, height: 17))
+        text(scoreLine(g), S.num(13, .semibold), tick(g, S.ink).0, NSRect(x: r.minX + 12, y: t.maxY + 12, width: r.width - 24, height: 17))
         let ch = g.channels.first.map { "  ·  " + $0.name } ?? ""
         let d = (g.live(now) && !g.replay) ? detail(g, now) : (g.sport == g.league || g.league.isEmpty ? Sidebar.sportName(g.sport) : g.league)
         text(d + ch, S.f(12), g.live(now) && !g.replay && g.match?.live == true ? S.live.blended(withFraction: 0.3, of: .white)! : S.dim,
-             NSRect(x: r.minX + 2, y: t.maxY + 30, width: r.width - 4, height: 16))
+             NSRect(x: r.minX + 12, y: t.maxY + 34, width: r.width - 24, height: 16))
     }
 
     /// Your DeVig legs on this game: a thin amber band along the bottom of the picture, "$ 2 legs · 1 hit".

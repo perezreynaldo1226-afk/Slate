@@ -9,6 +9,8 @@ final class TonightVC: PageVC {
     private var previewURL: String?
     private weak var previewLayer: AVPlayerLayer?
     private var pending = false
+    private var sportOffset: CGFloat = 0
+    private weak var sportRow: ChipRow?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -32,6 +34,7 @@ final class TonightVC: PageVC {
 
     private func build() {
         let y = scroll.contentOffset.y
+        if let sportRow { sportOffset = sportRow.contentOffset.x }
         clear()
         let now = nowMs()
         let all = Library.games
@@ -42,6 +45,7 @@ final class TonightVC: PageVC {
         let later = games.filter { $0.start > now && !$0.replay }.sorted { $0.start < $1.start }
 
         if all.isEmpty {
+            stopPreview()
             gap(40)
             let msg = Library.status.isEmpty ? (Playlist.channels.isEmpty ? "Loading your channels…" : "Building tonight's games from the guide…") : Library.status
             let l = label(msg, S.font(16), S.dim, lines: 0); l.textAlignment = .center
@@ -51,6 +55,8 @@ final class TonightVC: PageVC {
             return
         }
 
+        stack.addArrangedSubview(label("\(live.count) live · \(later.count) upcoming", S.font(15, .medium), S.dim))
+        gap(6)
         if !sports.isEmpty {
             let row = ChipRow()
             var chips = [Chip("All", on: sport == nil)]
@@ -60,26 +66,38 @@ final class TonightVC: PageVC {
                 chips.append(c)
             }
             row.set(chips)
-            bleed(row, height: 36)
+            bleed(row, height: 44)
+            sportRow = row
+            row.layoutIfNeeded()
+            row.contentOffset.x = max(0, min(sportOffset, row.contentSize.width - row.bounds.width))
             gap(4)
         }
 
-        if let top = live.first { stack.addArrangedSubview(hero(top)) } else { stopPreview() }
+        if let top = live.first {
+            stack.addArrangedSubview(section("Featured"))
+            stack.addArrangedSubview(hero(top))
+        } else {
+            stopPreview()
+            let message = label("No live games right now", S.font(17, .semibold), S.ink, lines: 0)
+            let detail = label("Browse upcoming games or explore your channels.", S.font(14), S.dim, lines: 0)
+            let empty = Card(); empty.stack.addArrangedSubview(message); empty.stack.addArrangedSubview(detail)
+            stack.addArrangedSubview(empty)
+        }
 
         if Prefs.dontMiss, let g = live.dropFirst().first(where: { Scores.close($0) && !dismissed.contains($0.key) && !inPicks($0) }) {
             stack.addArrangedSubview(dontMiss(g))
         }
 
         if live.count > 1 {
-            gap(8); stack.addArrangedSubview(section("Live now · \(live.count)"))
+            gap(8); stack.addArrangedSubview(section("More live games · \(live.count - 1)"))
             let c = Card(padding: 4); c.stack.spacing = 0
             for (i, g) in live.dropFirst().enumerated() { if i > 0 { c.stack.addArrangedSubview(divider()) }; c.stack.addArrangedSubview(row(g)) }
             stack.addArrangedSubview(c)
         }
         if !later.isEmpty {
-            gap(8); stack.addArrangedSubview(section("Later"))
+            gap(8); stack.addArrangedSubview(section("Upcoming · \(later.count)"))
             let c = Card(padding: 4); c.stack.spacing = 0
-            for (i, g) in later.prefix(30).enumerated() { if i > 0 { c.stack.addArrangedSubview(divider()) }; c.stack.addArrangedSubview(row(g)) }
+            for (i, g) in later.enumerated() { if i > 0 { c.stack.addArrangedSubview(divider()) }; c.stack.addArrangedSubview(row(g)) }
             stack.addArrangedSubview(c)
         }
         gap(Switcher.current != nil ? 70 : 0)
@@ -93,34 +111,49 @@ final class TonightVC: PageVC {
 
     private func hero(_ g: Game) -> UIView {
         let card = UIControl()
-        card.backgroundColor = S.card; card.layer.cornerRadius = 20; card.layer.cornerCurve = .continuous; card.clipsToBounds = true
+        card.backgroundColor = S.card; card.layer.cornerRadius = 22; card.layer.borderWidth = 1 / UIScreen.main.scale; card.layer.borderColor = S.line.cgColor; card.layer.cornerCurve = .continuous; card.clipsToBounds = true
         let video = UIView(); video.backgroundColor = UIColor(argb: 0xFF101216); video.isUserInteractionEnabled = false
         video.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(video)
         let pl = AVPlayerLayer(player: preview); pl.videoGravity = .resizeAspectFill
+        let away = Logo(size: CGSize(width: 64, height: 64), round: true)
+        let home = Logo(size: CGSize(width: 64, height: 64), round: true)
+        away.set(g.awayLogo, fallback: g.awayShort); home.set(g.homeLogo, fallback: g.homeShort)
+        let artwork = hstack([away, label("VS", S.font(15, .bold), S.dim), home], 18)
+        artwork.translatesAutoresizingMaskIntoConstraints = false; video.addSubview(artwork)
+        NSLayoutConstraint.activate([artwork.centerXAnchor.constraint(equalTo: video.centerXAnchor), artwork.centerYAnchor.constraint(equalTo: video.centerYAnchor, constant: -12)])
         video.layer.addSublayer(pl); previewLayer = pl
         let shade = GradientView(); shade.isUserInteractionEnabled = false; shade.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(shade)
 
         let liveTag = pill("LIVE", fg: .white, bg: S.live)
         let status = label(g.statusText, S.font(13, .semibold), .white)
-        let teams = label(g.matchup, S.font(22, .bold), .white, lines: 2)
-        let score = label(g.scoreLine ?? (g.channels.first?.name ?? ""), S.mono(17, .bold), S.ink2)
+        let teams = label(g.matchup, S.font(24, .heavy), .white, lines: 2)
+        let score = label(g.scoreLine ?? (g.channels.first?.name ?? ""), S.mono(26, .heavy), S.ink)
         let bets = DeVig.bets(for: g)
         let betLine = label(bets.isEmpty ? "" : "\(bets.count) bet\(bets.count == 1 ? "" : "s") on this · " + bets.map { "\($0.won)/\($0.n)" }.joined(separator: ", "), S.font(13, .semibold), S.amber)
         betLine.isHidden = bets.isEmpty
         let plus = addButton(g)
-        let info = vstack([hstack([liveTag, status, UIView()], 8), teams, score, betLine], 4)
+        let watchLabel = PaddedLabel()
+        watchLabel.text = g.channels.isEmpty ? "Channel unavailable" : "▶  Watch game"
+        watchLabel.font = S.font(16, .bold); watchLabel.textColor = .white
+        watchLabel.backgroundColor = g.channels.isEmpty ? S.well : S.accent
+        watchLabel.textAlignment = .center; watchLabel.layer.cornerRadius = 12; watchLabel.clipsToBounds = true
+        watchLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
+        let info = vstack([hstack([liveTag, status, UIView()], 8), teams, score, betLine], 8)
         info.isUserInteractionEnabled = false
         info.translatesAutoresizingMaskIntoConstraints = false; card.addSubview(info)
         plus.translatesAutoresizingMaskIntoConstraints = false; card.addSubview(plus)
+        watchLabel.translatesAutoresizingMaskIntoConstraints = false; watchLabel.isUserInteractionEnabled = false; card.addSubview(watchLabel)
         NSLayoutConstraint.activate([
             video.topAnchor.constraint(equalTo: card.topAnchor), video.leadingAnchor.constraint(equalTo: card.leadingAnchor),
             video.trailingAnchor.constraint(equalTo: card.trailingAnchor), video.heightAnchor.constraint(equalTo: video.widthAnchor, multiplier: 9.0 / 16),
             shade.topAnchor.constraint(equalTo: video.topAnchor), shade.bottomAnchor.constraint(equalTo: video.bottomAnchor),
             shade.leadingAnchor.constraint(equalTo: video.leadingAnchor), shade.trailingAnchor.constraint(equalTo: video.trailingAnchor),
             info.topAnchor.constraint(equalTo: video.bottomAnchor, constant: -44), info.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-            info.trailingAnchor.constraint(equalTo: plus.leadingAnchor, constant: -10), info.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
+            info.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            watchLabel.topAnchor.constraint(equalTo: info.bottomAnchor, constant: 14), watchLabel.leadingAnchor.constraint(equalTo: info.leadingAnchor),
+            watchLabel.trailingAnchor.constraint(equalTo: plus.leadingAnchor, constant: -10), watchLabel.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
             plus.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14), plus.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16)])
         card.addAction(UIAction { [weak self] _ in self?.watch(g) }, for: .touchUpInside)
         card.accessibilityLabel = "Watch \(g.matchup)"
@@ -171,14 +204,15 @@ final class TonightVC: PageVC {
         a.set(g.awayLogo, fallback: g.awayShort); h.set(g.homeLogo, fallback: g.homeShort)
         let logos = hstack([a, h], -6)
         let isLive = g.live(nowMs())
-        let title = label(g.matchup, S.font(16, .semibold), lines: 1)
+        let title = label(g.matchup, S.font(16, .semibold), lines: 2)
         let sub = label([g.scoreLine, isLive ? g.statusText : timeText(g.kickoff), g.channels.first?.name].compactMap { $0 }.joined(separator: " · "), S.font(13), isLive ? S.ink2 : S.dim)
         let bets = DeVig.bets(for: g)
         var right: [UIView] = []
         if !bets.isEmpty { right.append(pill("\(bets.count) BET\(bets.count == 1 ? "" : "S")", fg: S.amber, bg: UIColor(argb: 0x33FFB547))) }
         if isLive && Scores.close(g) { right.append(pill("CLOSE", fg: .white, bg: S.live)) }
-        let body = hstack([logos, vstack([title, sub], 2), UIView()] + right, 12)
-        let b = RowButton(body, insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 52))
+        let details = vstack([title, sub] + (right.isEmpty ? [] : [hstack(right + [UIView()], 5)]), 5)
+        let body = hstack([logos, details], 12)
+        let b = RowButton(body, insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 60))
         b.tap = { [weak self] in self?.watch(g) }
         if isLive || g.channels.isEmpty == false {
             let plus = addButton(g, small: true)
@@ -200,7 +234,7 @@ final class TonightVC: PageVC {
             Haptic.tick(); self?.build()
         })
         b.accessibilityLabel = picked ? "Remove from picks" : "Add to picks"
-        let s: CGFloat = small ? 32 : 40
+        let s: CGFloat = 44
         b.widthAnchor.constraint(equalToConstant: s).isActive = true; b.heightAnchor.constraint(equalToConstant: s).isActive = true
         b.isHidden = g.channels.isEmpty
         return b
@@ -208,7 +242,7 @@ final class TonightVC: PageVC {
 
     private func watch(_ g: Game) {
         guard let c = g.channels.first else { return }
-        preview.pause()
+        stopPreview()
         Switcher.play(c, game: g)
         PlayerVC.open()
     }

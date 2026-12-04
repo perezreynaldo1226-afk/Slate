@@ -102,8 +102,8 @@ final class Sidebar: NSView {
             let box = NSRect(x: 10, y: y, width: W - 20, height: 30)
             rows.append((box, r))
             let on = selected(r.id)
-            if on { rr(box, 7, S.amber.withAlphaComponent(0.13)) } else if hover == r.id { rr(box, 7, NSColor.white.withAlphaComponent(0.05)) }
-            if !r.icon.isEmpty { sym(r.icon, 13, on ? S.amber : S.dim, NSRect(x: box.minX + 10, y: box.minY + 7, width: 16, height: 16)) }
+            if on { rr(box, 9, S.accent.withAlphaComponent(0.18)); rr(NSRect(x: box.minX, y: box.minY + 6, width: 3, height: box.height - 12), 1.5, S.accent) } else if hover == r.id { rr(box, 7, NSColor.white.withAlphaComponent(0.05)) }
+            if !r.icon.isEmpty { sym(r.icon, 13, on ? S.accent : S.dim, NSRect(x: box.minX + 10, y: box.minY + 7, width: 16, height: 16)) }
             var right = box.maxX - 10
             if !r.badge.isEmpty {
                 let f = S.num(11, r.live ? .bold : .medium)

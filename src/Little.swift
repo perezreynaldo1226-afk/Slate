@@ -177,22 +177,38 @@ enum Secrets {
             if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data, let v = String(data: d, encoding: .utf8), !v.isEmpty { s[k] = v }
             else if let v = UserDefaults.standard.string(forKey: k), !v.isEmpty { s[k] = v }
             q.removeValue(forKey: kSecReturnData as String); q.removeValue(forKey: kSecMatchLimit as String)
-            if s[k] != nil { write(s); SecItemDelete(q as CFDictionary); UserDefaults.standard.removeObject(forKey: k) }
+
         }
-        write(s)
+        if write(s) {
+            for k in s.keys {
+                let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Slate", kSecAttrAccount as String: k]
+                SecItemDelete(q as CFDictionary)
+                UserDefaults.standard.removeObject(forKey: k)
+            }
+        }
         return s
     }
 
-    private static func write(_ s: [String: String]) {
-        guard let d = try? JSONSerialization.data(withJSONObject: s) else { return }
-        FileManager.default.createFile(atPath: file.path, contents: d, attributes: [.posixPermissions: 0o600])
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    private static func write(_ s: [String: String]) -> Bool {
+        guard let d = try? JSONSerialization.data(withJSONObject: s) else { return false }
+        let temp = file.deletingLastPathComponent().appendingPathComponent(".secrets-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        guard FileManager.default.createFile(atPath: temp.path, contents: d, attributes: [.posixPermissions: 0o600]) else { return false }
+        do {
+            if FileManager.default.fileExists(atPath: file.path) {
+                _ = try FileManager.default.replaceItemAt(file, withItemAt: temp, options: .usingNewMetadataOnly)
+            } else { try FileManager.default.moveItem(at: temp, to: file) }
+            return true
+        } catch { return false }
     }
 
     static func get(_ k: String) -> String? { store[k].flatMap { $0.isEmpty ? nil : $0 } }
-    static func set(_ k: String, _ v: String?) {
-        if let v, !v.isEmpty { store[k] = v } else { store.removeValue(forKey: k) }
-        write(store)
+    @discardableResult static func set(_ k: String, _ v: String?) -> Bool {
+        var next = store
+        if let v, !v.isEmpty { next[k] = v } else { next.removeValue(forKey: k) }
+        guard write(next) else { return false }
+        store = next
+        return true
     }
 }
 

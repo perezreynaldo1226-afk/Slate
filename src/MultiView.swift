@@ -14,6 +14,11 @@ final class MultiView: NSView {
     let picker = Picker()
     let info = InfoBar()
     private let note = NSTextField(labelWithString: "")
+    private let controls = NSStackView()
+    private let gameStrip = NSStackView()
+    private var gameButtons: [NSButton] = []
+    private var controlsHide: DispatchWorkItem?
+    private var controlButtons: [NSButton] = []
     private var noteHide: DispatchWorkItem?
     private var infoHide: DispatchWorkItem?
 
@@ -39,12 +44,15 @@ final class MultiView: NSView {
         addSubview(info)
         addSubview(note)
         addSubview(picker)
+        configureControls()
+        configureGameStrip()
         Pool.inUse = { [weak self] in Set(self?.tiles.compactMap { $0.channel?.url } ?? []).union(MiniPlayer.shared.channel.map { [$0.url] } ?? []) }
         Pool.activeCount = { [weak self] in (self?.tiles.filter { $0.player?.currentItem != nil }.count ?? 0) + (MiniPlayer.shared.hasStream ? 1 : 0) }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self, !self.isHidden else { return }
             self.tiles.forEach { $0.tick() }
             if !self.info.isHidden { self.updateInfo() }
+            self.refreshGameStrip()
             self.nudge()
             self.nowPlaying()
         }
@@ -52,6 +60,78 @@ final class MultiView: NSView {
         addTrackingArea(ta)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    private func configureGameStrip() {
+        gameStrip.orientation = .horizontal; gameStrip.spacing = 8
+        gameStrip.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        gameStrip.distribution = .fillEqually
+        gameStrip.wantsLayer = true; gameStrip.layer?.backgroundColor = S.card.cgColor; gameStrip.layer?.cornerRadius = 12
+        for i in 0..<4 {
+            let b = NSButton(title: "", target: self, action: #selector(selectGame(_:)))
+            b.tag = i; b.bezelStyle = .rounded; b.font = S.f(12, .semibold)
+            b.cell?.truncatesLastVisibleLine = true
+            gameButtons.append(b); gameStrip.addArrangedSubview(b)
+        }
+        addSubview(gameStrip, positioned: .below, relativeTo: picker)
+        gameStrip.isHidden = true
+    }
+    @objc private func selectGame(_ sender: NSButton) { setFocus(sender.tag); window?.makeFirstResponder(self) }
+    private var showsGameStrip: Bool { tiles.count > 1 && !zoomed && bounds.height >= 300 }
+    private func refreshGameStrip() {
+        gameStrip.isHidden = !showsGameStrip || !picker.isHidden
+        for (i, b) in gameButtons.enumerated() {
+            b.isHidden = !tiles.indices.contains(i)
+            guard tiles.indices.contains(i) else { continue }
+            let ch = tiles[i].channel
+            let title = "\(i + 1) · " + (Library.scoreLine(on: ch) ?? ch?.name ?? "Empty screen")
+            if b.title != title { b.title = title; b.toolTip = title }
+            b.contentTintColor = i == focus ? S.accent : S.ink
+            b.setAccessibilityLabel(title + (i == focus ? ", selected" : ""))
+        }
+    }
+
+    private func configureControls() {
+        controls.orientation = .horizontal; controls.spacing = 8
+        controls.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        controls.wantsLayer = true; controls.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.82).cgColor
+        controls.layer?.cornerRadius = 12
+        let actions: [(String, String, Selector)] = [("Back", "chevron.left", #selector(controlBack)), ("Pause", "pause.fill", #selector(controlPause)), ("Sound", "speaker.wave.2.fill", #selector(controlSound)), ("Channel", "tv", #selector(controlChannel)), ("Add screen", "plus.rectangle", #selector(controlAdd)), ("Remove screen", "minus.rectangle", #selector(controlRemove)), ("Layout", "square.grid.2x2", #selector(controlLayout)), ("Full screen", "arrow.up.left.and.arrow.down.right", #selector(controlFull))]
+        for (title, symbol, action) in actions {
+            let button = NSButton(title: title, target: self, action: action)
+            button.bezelStyle = .rounded; button.controlSize = .regular
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            button.imagePosition = .imageOnly; button.toolTip = title; button.setAccessibilityLabel(title)
+            button.widthAnchor.constraint(equalToConstant: 34).isActive = true
+            controlButtons.append(button); controls.addArrangedSubview(button)
+        }
+        addSubview(controls, positioned: .below, relativeTo: picker)
+        controls.isHidden = true
+    }
+    @objc private func controlBack() { root.closePlayer() }
+    @objc private func controlPause() { togglePause(); revealControls() }
+    @objc private func controlSound() { toggleMute(); revealControls() }
+    @objc private func controlChannel() { openPicker() }
+    @objc private func controlRemove() { if tiles.count > 1 { removeFocused(); revealControls() } }
+    @objc private func controlAdd() { addScreen() }
+    @objc private func controlLayout() { toggleEven(); revealControls() }
+    @objc private func controlFull() { window?.toggleFullScreen(nil) }
+    private func revealControls() {
+        guard !tiles.isEmpty, picker.isHidden else { return }
+        let paused = tiles.indices.contains(focus) && tiles[focus].paused
+        if controlButtons.count == 8 {
+            controlButtons[1].image = NSImage(systemSymbolName: paused ? "play.fill" : "pause.fill", accessibilityDescription: paused ? "Play" : "Pause")
+            controlButtons[1].toolTip = paused ? "Play" : "Pause"; controlButtons[1].setAccessibilityLabel(paused ? "Play" : "Pause")
+            controlButtons[2].image = NSImage(systemSymbolName: Tile.muteAll ? "speaker.slash.fill" : "speaker.wave.2.fill", accessibilityDescription: "Sound")
+            controlButtons[4].isEnabled = tiles.count < 4
+            controlButtons[5].isEnabled = tiles.count > 1
+            controlButtons[6].isEnabled = tiles.count > 2
+        }
+        controls.isHidden = false
+        controlsHide?.cancel()
+        let task = DispatchWorkItem { [weak self] in self?.controls.isHidden = true }
+        controlsHide = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: task)
+    }
 
     // MARK: tiles
 
@@ -65,6 +145,7 @@ final class MultiView: NSView {
         zoomed = false
         applyFocus()
         if tiles.count == 1 { flashInfo() }
+        revealControls()
     }
 
     func stopAll() {
@@ -74,6 +155,7 @@ final class MultiView: NSView {
         tiles = []
         picker.isHidden = true
         info.isHidden = true
+        controlsHide?.cancel(); controls.isHidden = true; gameStrip.isHidden = true
     }
 
     @discardableResult
@@ -152,7 +234,7 @@ final class MultiView: NSView {
     }
 
     private func relayout(animated: Bool) {
-        let W = bounds.width, H = bounds.height, n = tiles.count
+        let W = bounds.width, H = bounds.height - (showsGameStrip ? 48 : 0), n = tiles.count
         guard W > 0, H > 0 else { return }
         var frames: [NSRect] = []
         for i in 0..<n {
@@ -160,16 +242,16 @@ final class MultiView: NSView {
             if zoomed || n == 1 {
                 r = bounds
             } else if bigMode {
-                let g: CGFloat = 6, smalls = CGFloat(n - 1)
-                let bw = n == 3 ? W * 2 / 3 : W * 3 / 4
-                if i == focus { r = NSRect(x: 0, y: 0, width: bw, height: H) }
+                let g: CGFloat = 12, smalls = CGFloat(n - 1)
+                let bw = (W - 3 * g) * (n == 3 ? 0.66 : 0.72)
+                if i == focus { r = NSRect(x: g, y: g, width: bw, height: max(0, H - 2 * g)) }
                 else {
                     let k = CGFloat(((i - focus) % n + n) % n - 1) // the next one is on top
-                    let sh = (H - (smalls - 1) * g) / smalls
-                    r = NSRect(x: bw + g, y: k * (sh + g), width: W - bw - g, height: sh)
+                    let sh = max(0, (H - (smalls + 1) * g) / smalls)
+                    r = NSRect(x: bw + 2 * g, y: g + k * (sh + g), width: max(0, W - bw - 3 * g), height: sh)
                 }
             } else if n == 2 {
-                let g: CGFloat = 12, w = (W - 3 * g) / 2, h = w * 9 / 16
+                let g: CGFloat = 12, w = max(0, (W - 3 * g) / 2), h = min(w * 9 / 16, max(0, H - 2 * g))
                 r = NSRect(x: g + CGFloat(i) * (w + g), y: (H - h) / 2, width: w, height: h)
             } else {
                 let g: CGFloat = 12, w = (W - 3 * g) / 2, h = (H - 3 * g) / 2
@@ -177,7 +259,7 @@ final class MultiView: NSView {
             }
             frames.append(r)
         }
-        for t in tiles { t.layer?.cornerRadius = full ? 0 : 10 }
+        for t in tiles { t.layer?.cornerRadius = full ? 0 : 14 }
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.18
@@ -189,6 +271,10 @@ final class MultiView: NSView {
         let pw = min(520, W * 0.45)
         picker.frame = NSRect(x: W - pw - 20, y: 20, width: pw, height: H - 40)
         info.frame = bounds
+        gameStrip.frame = NSRect(x: 12, y: H + 4, width: max(0, W - 24), height: 36)
+        refreshGameStrip()
+        let cs = controls.fittingSize
+        controls.frame = NSRect(x: max(0, (W - cs.width) / 2), y: 16, width: cs.width, height: cs.height)
         note.sizeToFit()
         let nw = note.frame.width + 48
         note.frame = NSRect(x: (W - nw) / 2, y: 40, width: nw, height: 30)
@@ -263,6 +349,8 @@ final class MultiView: NSView {
         guard full, focus < tiles.count else { info.isHidden = true; return }
         let t = tiles[focus]
         info.channel = t.channel
+        info.matchup = Library.scoreLine(on: t.channel)
+        info.game = Library.liveGame(on: t.channel)
         info.stats = t.channel == nil ? "" : t.statsLine
         info.dot = t.dotColor
         info.hint = tiles.count > 1 ? "⏎ back to all \(tiles.count)    C pick a channel" : (zap.count > 1 ? "↑ ↓ change channel    C pick a channel    Esc back" : "C pick a channel    Esc back")
@@ -292,6 +380,7 @@ final class MultiView: NSView {
     }
 
     func openPicker() {
+        controls.isHidden = true; controlsHide?.cancel(); gameStrip.isHidden = true
         picker.open(title: tiles.count > 1 ? "Screen \(focus + 1)" : "Pick a channel")
     }
 
@@ -362,6 +451,7 @@ final class MultiView: NSView {
 
     override func mouseMoved(with e: NSEvent) {
         if full { flashInfo(3) } else { tiles.forEach { $0.showChip(2.5) } }
+        revealControls()
         wake()
     }
 
@@ -386,6 +476,8 @@ final class MultiView: NSView {
 /// Bottom info bar on a full-screen game, like the TV: logo, channel, LIVE + show, progress, up next; stats pill top-right.
 final class InfoBar: NSView {
     var channel: Channel?
+    var matchup: String?
+    var game: Game?
     var stats = "", hint = "", dot = T.green
     override var isFlipped: Bool { true }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }
@@ -406,20 +498,26 @@ final class InfoBar: NSView {
             text(stats, T.f(17, .medium), .white, NSRect(x: r.minX + 34, y: r.midY - 11, width: w - 40, height: 22))
         }
         let x0: CGFloat = 64, lw: CGFloat = 180, lh: CGFloat = 104
-        logoBox(c, NSRect(x: x0, y: H - 48 - lh, width: lw, height: lh), radius: 22)
-        let x = x0 + lw + 30, w = W - x - 300
+        if let g = game {
+            let r = NSRect(x: x0, y: H - 48 - lh, width: lw, height: lh)
+            rr(r, 18, S.card)
+            teamMark(g.awayLogo, g.away, NSRect(x: r.minX + 12, y: r.midY - 28, width: 56, height: 56))
+            teamMark(g.homeLogo, g.home, NSRect(x: r.maxX - 68, y: r.midY - 28, width: 56, height: 56))
+            text("VS", T.f(13, .bold), T.dim, NSRect(x: r.midX - 20, y: r.midY - 9, width: 40, height: 18), align: .center)
+        } else { logoBox(c, NSRect(x: x0, y: H - 48 - lh, width: lw, height: lh), radius: 22) }
+        let x = x0 + lw + 30, w = max(100, W - x - 64)
         let now = nowMs()
         let nn = Library.epg.nowNext(c)
         var y = H - 190
-        text(c.name, T.f(34, .bold), .white, NSRect(x: x, y: y, width: w, height: 44)); y += 50
+        text(matchup ?? c.name, T.f(34, .bold), .white, NSRect(x: x, y: y, width: w, height: 44)); y += 50
         if let sh = nn?.now {
             rr(NSRect(x: x, y: y, width: 52, height: 26), 7, T.live)
             text("LIVE", T.f(14, .bold), .white, NSRect(x: x, y: y + 4, width: 52, height: 18), align: .center)
-            text(sh.title, T.f(22, .medium), .white, NSRect(x: x + 64, y: y, width: w - 64, height: 28)); y += 42
-            let bw = min(400, w * 0.6)
+            text(game.map { $0.statusText + "  ·  " + c.name } ?? sh.title, T.f(22, .medium), .white, NSRect(x: x + 64, y: y, width: w - 64, height: 28)); y += 42
+            let bw = min(400, w * 0.45)
             let p = CGFloat(now - sh.start) / CGFloat(max(1, sh.stop - sh.start))
             rr(NSRect(x: x, y: y + 6, width: bw, height: 5), 2.5, NSColor.white.withAlphaComponent(0.3))
-            rr(NSRect(x: x, y: y + 6, width: bw * min(1, max(0, p)), height: 5), 2.5, .white)
+            rr(NSRect(x: x, y: y + 6, width: bw * min(1, max(0, p)), height: 5), 2.5, S.accent)
             text(Fmt.range(sh.start, sh.stop) + "  ·  " + Fmt.left(sh.stop, now), T.f(17), T.ink.withAlphaComponent(0.85), NSRect(x: x + bw + 18, y: y - 4, width: w - bw - 18, height: 24))
             y += 28
         } else {
@@ -428,7 +526,7 @@ final class InfoBar: NSView {
         if let n = nn?.next {
             text("Up next  ·  " + Fmt.ampm(n.start) + "   " + n.title, T.f(17), T.ink.withAlphaComponent(0.75), NSRect(x: x, y: y, width: w, height: 22))
         }
-        text(hint, T.f(16), T.ink.withAlphaComponent(0.7), NSRect(x: W - 420, y: H - 70, width: 384, height: 22), align: .right)
+        text(hint, T.f(13), T.ink.withAlphaComponent(0.7), NSRect(x: 64, y: H - 28, width: max(0, W - 128), height: 20), align: .right)
         ctx.restoreGState()
     }
 }

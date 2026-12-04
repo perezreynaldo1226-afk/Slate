@@ -301,7 +301,7 @@ final class Tile: NSView {
         if let warm = Pool.take(ch.url) {
             player = warm
             if Tile.behind(warm) > 8 { Tile.seekLive(warm) }     // a preview you skimmed back through opens live
-            if warm.currentItem?.status == .readyToPlay { firstFrame = 0; NSLog("first-frame warm %@", ch.name) }
+            warm.currentItem?.preferredMaximumResolution = .zero
         } else {
             Pool.makeRoom(for: ch.url)
             player = Pool.make(ch.url)
@@ -520,7 +520,7 @@ final class Tile: NSView {
         chip.isHidden = quiet || channel == nil || !(pinnedChip || fresh)
         chip.needsDisplay = true
         layer?.borderWidth = ring ? 2 : glow ? 3 : 0
-        layer?.borderColor = S.amber.cgColor
+        layer?.borderColor = (glow ? S.amber : S.accent).cgColor
         let sc = Library.scoreLine(on: channel) ?? ""
         let num = sc.components(separatedBy: "  ·  ").first ?? ""
         if !lastScore.isEmpty && num != lastScore && !num.isEmpty && Scores.ticked(Library.liveGame(on: channel)) { chip.pulse(); showChip(4) }

@@ -30,11 +30,16 @@ enum Secrets {
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
         var v: String?
-        if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data { v = String(data: d, encoding: .utf8) }
-        cache[k] = v ?? ""
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecSuccess, let d = out as? Data { v = String(data: d, encoding: .utf8); cache[k] = v ?? "" }
+        else if status == errSecItemNotFound { cache[k] = "" }
         return (v?.isEmpty ?? true) ? nil : v
     }
-    static func set(_ k: String, _ v: String?) { let v = v ?? ""; cache[k] = v; save(k, v) }
+    static func set(_ k: String, _ v: String?) {
+        if let v, !v.isEmpty { _ = storeVerified(k, v); return }
+        let status = SecItemDelete(base(k) as CFDictionary)
+        if status == errSecSuccess || status == errSecItemNotFound { cache[k] = "" }
+    }
     // Update atomically where possible; do not delete the previous value on failure.
     static func storeVerified(_ k: String, _ v: String) -> Bool {
         let q = base(k)
@@ -50,14 +55,7 @@ enum Secrets {
         cache[k] = v
         return true
     }
-    @discardableResult private static func save(_ k: String, _ v: String) -> Bool {
-        SecItemDelete(base(k) as CFDictionary)
-        if v.isEmpty { return true }
-        var a = base(k)
-        a[kSecValueData as String] = Data(v.utf8)
-        a[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(a as CFDictionary, nil) == errSecSuccess
-    }
+
 }
 
 /// gzip → file, streamed (guides are big). iOS has no gunzip tool, so: skip the gzip header, inflate raw deflate.
@@ -158,10 +156,10 @@ extension UIColor {
 
 /// Slate's colours (same as the Mac).
 enum S {
-    static let bg = UIColor(argb: 0xFF0B0C0F)
-    static let card = UIColor(argb: 0xFF15171C)
-    static let cardHi = UIColor(argb: 0xFF1C1F25)
-    static let well = UIColor(argb: 0xFF1E2127)
+    static let bg = UIColor(argb: 0xFF090B10)
+    static let card = UIColor(argb: 0xFF151922)
+    static let cardHi = UIColor(argb: 0xFF202633)
+    static let well = UIColor(argb: 0xFF242A36)
     static let line = UIColor(argb: 0x14FFFFFF)
     static let ink = UIColor(argb: 0xFFF3F4F6)
     static let ink2 = UIColor(argb: 0xFFC9CDD4)
@@ -170,7 +168,7 @@ enum S {
     static let live = UIColor(argb: 0xFFFF453A)
     static let green = UIColor(argb: 0xFF3DDC84)
     static let amber = UIColor(argb: 0xFFFFB547)
-    static let accent = UIColor(argb: 0xFF0A84FF)
+    static let accent = UIColor(argb: 0xFF1675FF)
     static func font(_ size: CGFloat, _ w: UIFont.Weight = .regular) -> UIFont { .systemFont(ofSize: size, weight: w) }
     static func mono(_ size: CGFloat, _ w: UIFont.Weight = .semibold) -> UIFont { .monospacedDigitSystemFont(ofSize: size, weight: w) }
 }

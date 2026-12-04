@@ -1,11 +1,22 @@
 name: Screenshots
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'src/**'
+      - '.github/workflows/screens.yml'
   workflow_dispatch:
     inputs:
       only: { description: 'screens to take', required: false, default: '' }
+concurrency:
+  group: screenshots-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   shots:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -18,16 +29,20 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
             || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
       - name: Take screenshots
+        env:
+          SCREENS: ${{ inputs.only || 'tonight channels bets player more setup pick' }}
         working-directory: ios
         run: |
-          DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7] Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          DEV=$(xcrun simctl list devices available | grep -E "iPhone 1[5-9] Pro \(" | head -1 | grep -oE "[0-9A-F-]{36}")
+          test -n "$DEV" || { echo "No compatible iPhone simulator"; exit 1; }
           echo "device $DEV"
           xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
           xcrun simctl ui "$DEV" appearance dark
           xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 --dataNetwork wifi
           xcrun simctl install "$DEV" build/Build/Products/Debug-iphonesimulator/Slate.app
           mkdir -p shots
-          for s in ${{ inputs.only || 'tonight channels bets player more setup pick' }}; do
+          for s in $SCREENS; do
+            case "$s" in tonight|channels|bets|player|more|setup|pick) ;; *) echo "Unknown screen: $s"; exit 1 ;; esac
             xcrun simctl launch --terminate-running-process "$DEV" app.slate.phone -demo $s
             sleep 25
             xcrun simctl io "$DEV" screenshot shots/$s.png

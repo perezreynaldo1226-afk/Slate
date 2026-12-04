@@ -3,7 +3,7 @@ import Network
 
 /// Lets Slate on an iPhone (and later the Onn) find this Mac on the home Wi-Fi and talk to it.
 /// Plain HTTP + JSON on port 8790, advertised over Bonjour as _slate._tcp. Anything beyond /hello needs a token
-/// the phone gets by typing the 4-digit code this Mac shows (so nobody else on the network can read your links).
+/// the phone gets by typing the 4-digit code this Mac shows. HTTP is not encrypted; use only on trusted networks.
 ///
 ///   GET  /hello                   {app, kind, v, open}
 ///   POST /pair      {}            shows a code on this Mac for 2 minutes
@@ -16,7 +16,31 @@ enum Link {
     static let port: NWEndpoint.Port = 8790
     private static var listener: NWListener?
     private static weak var root: Root?
-    private static var tokens = Set(UserDefaults.standard.stringArray(forKey: "link_tokens") ?? [])
+    private static var tokens: Set<String> = {
+        if let saved = Secrets.get("link_tokens") {
+            UserDefaults.standard.removeObject(forKey: "link_tokens")
+            guard let data = saved.data(using: .utf8), let values = try? JSONDecoder().decode([String].self, from: data) else { return [] }
+            return Set(values)
+        }
+        let legacy = Set(UserDefaults.standard.stringArray(forKey: "link_tokens") ?? [])
+        if persistTokens(legacy) { UserDefaults.standard.removeObject(forKey: "link_tokens") }
+        return legacy
+    }()
+    private static func persistTokens(_ values: Set<String>) -> Bool {
+        guard let data = try? JSONEncoder().encode(Array(values)), let value = String(data: data, encoding: .utf8) else { return false }
+        guard Secrets.set("link_tokens", value) else { return false }
+        UserDefaults.standard.removeObject(forKey: "link_tokens")
+        return true
+    }
+    static func revokeAll() -> Bool {
+        guard persistTokens([]) else { return false }
+        tokens.removeAll(); code = nil; setupAllowedUntil = .distantPast
+        UserDefaults.standard.removeObject(forKey: "link_tokens")
+        return true
+    }
+    private static var connections: [ObjectIdentifier: NWConnection] = [:]
+    private static var setupAllowedUntil = Date.distantPast
+    static func allowSetupOnce() { setupAllowedUntil = Date().addingTimeInterval(60) }
     private static var pairingFailures = 0
     private static var pairingLockedUntil = Date.distantPast
     private static var code: (value: String, until: Date)?
@@ -28,8 +52,18 @@ enum Link {
         guard let l = try? NWListener(using: p, on: port) else { NSLog("SlateLink: no listener"); return }
         l.service = NWListener.Service(name: "Slate", type: "_slate._tcp")
         l.newConnectionHandler = { c in
+            guard connections.count < 16 else { c.cancel(); return }
+            let id = ObjectIdentifier(c)
+            connections[id] = c
+            c.stateUpdateHandler = { state in
+                switch state {
+                case .cancelled: connections.removeValue(forKey: id)
+                case .failed: connections.removeValue(forKey: id); c.cancel()
+                default: break
+                }
+            }
             c.start(queue: .main)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { c.cancel() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { c.cancel(); connections.removeValue(forKey: id) }
             read(c, Data())
         }
         l.stateUpdateHandler = { s in NSLog("SlateLink listener \(s)"); if case .failed = s { l.cancel(); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { start(r) } } }
@@ -43,32 +77,18 @@ enum Link {
         c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, done, err in
             var buf = buf
             if let data { buf.append(data) }
-            if let req = parse(buf) { respond(c, handle(req)); return }
-            if done || err != nil || buf.count > 1_000_000 { c.cancel(); return }
+            if let req = LinkHTTP.parse(buf) { respond(c, handle(req)); return }
+            if done || err != nil || buf.count > 81_920 { c.cancel(); return }
             read(c, buf)
         }
     }
 
-    struct Request { let method: String; let path: String; let headers: [String: String]; let body: [String: Any] }
-
-    private static func parse(_ d: Data) -> Request? {
-        guard let end = d.range(of: Data("\r\n\r\n".utf8)), let head = String(data: d[..<end.lowerBound], encoding: .utf8) else { return nil }
-        let lines = head.components(separatedBy: "\r\n")
-        let first = lines[0].split(separator: " ")
-        guard first.count >= 2, !first[1].isEmpty, first[1].first == "/" else { return nil }
-        var h: [String: String] = [:]
-        for l in lines.dropFirst() { if let i = l.firstIndex(of: ":") { h[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces) } }
-        let len = Int(h["content-length"] ?? "0") ?? 0
-        let bodyData = d[end.upperBound...]
-        guard len >= 0, len <= 65_536, bodyData.count >= len else { return nil }
-        let body = (try? JSONSerialization.jsonObject(with: Data(bodyData.prefix(len)))) as? [String: Any] ?? [:]
-        return Request(method: String(first[0]), path: String(first[1].split(separator: "?", omittingEmptySubsequences: false)[0]), headers: h, body: body)
-    }
+    typealias Request = LinkHTTP.Request
 
     private static func respond(_ c: NWConnection, _ r: (Int, [String: Any])) {
         let body = (try? JSONSerialization.data(withJSONObject: r.1)) ?? Data("{}".utf8)
-        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests"][r.0] ?? "OK"
-        var out = Data("HTTP/1.1 \(r.0) \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
+        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests", 500: "Internal Server Error"][r.0] ?? "OK"
+        var out = Data("HTTP/1.1 \(r.0) \(status)\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
         out.append(body)
         c.send(content: out, completion: .contentProcessed { _ in c.cancel() })
     }
@@ -85,16 +105,19 @@ enum Link {
 
         switch (r.method, r.path) {
         case ("POST", "/unlink"):
-            tokens.remove(t)
-            UserDefaults.standard.set(Array(tokens), forKey: "link_tokens")
+            var next = tokens; next.remove(t)
+            guard persistTokens(next) else { return (500, ["error": "storage unavailable"]) }
+            tokens = next
             return (200, ["ok": true])
         case ("GET", "/setup"):
+            guard Date() < setupAllowedUntil else { return (403, ["error": "Approve setup transfer on the Mac first"]) }
+            setupAllowedUntil = .distantPast
             return (200, ["playlist": Playlist.link ?? "", "epg": Secrets.get("epg_url") ?? "", "devig": DeVig.code])
         case ("GET", "/now"):
             let list = open ? player.channels.map { ["name": $0.name, "url": $0.url] } : []
             return (200, ["open": open, "focus": player.focus, "playing": list, "connections": Pool.open, "connectionLimit": Pool.limit])
         case ("POST", "/play"):
-            guard let url = r.body["url"] as? String, !url.isEmpty else { return (400, [:]) }
+            guard let url = r.body["url"] as? String, let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased(), ["http", "https"].contains(scheme), parsed.host != nil else { return (400, [:]) }
             let c = Playlist.channels.first { $0.url == url }
                 ?? Channel(name: r.body["name"] as? String ?? "From iPhone", group: "", url: url, logo: nil, tvgId: nil, index: Int.max)
             if open { player.playInFocused(c) } else { root.watchAlone(c, zap: Playlist.channels) }
@@ -142,8 +165,9 @@ enum Link {
         pairingFailures = 0
         code = nil
         let t = UUID().uuidString
-        tokens.insert(t)
-        UserDefaults.standard.set(Array(tokens), forKey: "link_tokens")
+        var next = tokens; next.insert(t)
+        guard persistTokens(next) else { return (500, ["error": "storage unavailable"]) }
+        tokens = next
         if root?.sheet.isHidden == false { root?.sheet.close() }
         root?.toast("iPhone linked")
         return (200, ["token": t])

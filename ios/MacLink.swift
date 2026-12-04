@@ -1,6 +1,12 @@
 import Network
 import UIKit
 
+private final class SlateLinkSessionDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 /// Finds Slate on your Mac over Wi-Fi (Bonjour _slate._tcp) and talks to it with plain HTTP + JSON. See src/Link.swift.
 enum MacLink {
     static let changed = Notification.Name("maclink.changed")
@@ -10,6 +16,12 @@ enum MacLink {
     private(set) static var macFocus = 0
     private static var browser: NWBrowser?
     private static var resolving: NWConnection?
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config, delegate: SlateLinkSessionDelegate(), delegateQueue: nil)
+    }()
 
     static var token: String? { get { Secrets.get("mac_token") } set { Secrets.set("mac_token", newValue) } }
     static var paired: Bool { token != nil }
@@ -24,7 +36,7 @@ enum MacLink {
         let p = NWParameters(); p.includePeerToPeer = false
         let b = NWBrowser(for: .bonjour(type: "_slate._tcp", domain: nil), using: p)
         b.browseResultsChangedHandler = { results, _ in
-            if let r = results.first { resolve(r.endpoint) } else { DispatchQueue.main.async { host = nil; post() } }
+            if let r = results.first { resolve(r.endpoint) } else { resolving?.cancel(); resolving = nil; host = nil; macOpen = false; macPlaying = []; post() }
         }
         b.stateUpdateHandler = { s in if case .failed = s { DispatchQueue.main.async { browser = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: start) } } }
         b.start(queue: .main)
@@ -42,7 +54,7 @@ enum MacLink {
             if case .hostPort(let h, let port)? = c.currentPath?.remoteEndpoint {
                 var hs = "\(h)"
                 if let pct = hs.firstIndex(of: "%") { hs = String(hs[..<pct]) }
-                DispatchQueue.main.async { host = "\(hs):\(port.rawValue)"; post(); refresh() }
+                DispatchQueue.main.async { guard resolving === c else { return }; host = "\(hs):\(port.rawValue)"; post(); refresh() }
             }
             c.cancel()
         }
@@ -55,13 +67,15 @@ enum MacLink {
         guard let host, let u = URL(string: "http://\(host)\(path)") else { done(0, [:]); return }
         var r = URLRequest(url: u, timeoutInterval: 6)
         r.httpMethod = method
-        if let token { r.setValue(token, forHTTPHeaderField: "X-Slate-Token") }
+        let requestToken = token
+        if path != "/pair", let requestToken { r.setValue(requestToken, forHTTPHeaderField: "X-Slate-Token") }
         if let body { r.httpBody = try? JSONSerialization.data(withJSONObject: body); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        URLSession.shared.dataTask(with: r) { d, resp, _ in
+        session.dataTask(with: r) { d, resp, _ in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
             DispatchQueue.main.async {
-                if code == 401 && path != "/pair" { token = nil; post() }
+                guard Self.host == host, token == requestToken else { done(0, [:]); return }
+                if code == 401 && path != "/pair" { macOpen = false; macPlaying = []; post() }
                 done(code, j)
             }
         }.resume()
@@ -80,8 +94,13 @@ enum MacLink {
 
     static func askCode(done: @escaping (Bool) -> Void) { call("POST", "/pair", [:]) { code, _ in done(code == 200) } }
     static func pair(_ code: String, done: @escaping (Bool) -> Void) {
-        call("POST", "/pair", ["code": code]) { _, j in
-            if let t = j["token"] as? String { token = t; post(); done(true) } else { done(false) }
+        call("POST", "/pair", ["code": code]) { status, j in
+            guard status == 200 else { done(false); return }
+            if let t = j["token"] as? String, UUID(uuidString: t) != nil {
+                token = t
+                guard token == t else { done(false); return }
+                post(); done(true)
+            } else { done(false) }
         }
     }
     static func setup(done: @escaping (_ playlist: String?, _ epg: String?, _ devig: String?) -> Void) {
@@ -126,6 +145,16 @@ final class PairVC: PageVC, UITextFieldDelegate {
     private let spinner = UIActivityIndicatorView(style: .large)
     private let field = SetupVC.field("4-digit code")
     private var asked = false
+    private var pairing = false
+    private var copying = false
+    private var copied = false
+    private lazy var retryCopy: UIButton = {
+        let b = UIButton(type: .system)
+        b.setTitle("Retry setup transfer", for: .normal)
+        b.addAction(UIAction { [weak self] _ in self?.done() }, for: .touchUpInside)
+        b.isHidden = true
+        return b
+    }()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -139,6 +168,7 @@ final class PairVC: PageVC, UITextFieldDelegate {
         field.delegate = self; field.isHidden = true
         field.addAction(UIAction { [weak self] _ in self?.typed() }, for: .editingChanged)
         stack.addArrangedSubview(field)
+        stack.addArrangedSubview(retryCopy)
         NotificationCenter.default.addObserver(self, selector: #selector(step), name: MacLink.changed, object: nil)
         MacLink.start()
         step()
@@ -167,9 +197,11 @@ final class PairVC: PageVC, UITextFieldDelegate {
     }
 
     private func typed() {
-        guard let t = field.text, t.count == 4 else { return }
+        guard !pairing, let t = field.text, t.count == 4, t.utf8.allSatisfy({ (48...57).contains($0) }) else { return }
+        pairing = true; field.isEnabled = false
         MacLink.pair(t) { [weak self] ok in
             guard let self else { return }
+            self.pairing = false; self.field.isEnabled = true
             if ok { Haptic.thump(); self.done() } else { self.field.text = ""; self.sub.text = "That code didn't match. Check your Mac and try again."; self.sub.textColor = S.live }
         }
     }
@@ -177,10 +209,18 @@ final class PairVC: PageVC, UITextFieldDelegate {
     private func done() {
         field.resignFirstResponder()
         guard copySetup else { head.text = "Linked with your Mac"; sub.text = "Send what you're watching to the Mac, take the Mac's game with you, or use the phone as a remote."; spinner.stopAnimating(); return }
+        guard !copying, !copied else { return }
+        copying = true; retryCopy.isHidden = true; field.isHidden = true
         head.text = "Copying from your Mac…"
         MacLink.setup { [weak self] p, e, d in
             guard let self else { return }
-            guard let p else { self.head.text = "Your Mac has no TV service yet"; self.sub.text = "Add it on the Mac first, or go back and type it here."; return }
+            self.copying = false
+            guard let p else {
+                self.head.text = "Setup transfer unavailable"
+                self.sub.text = "On your Mac, open Settings and choose Allow one phone setup transfer, then retry within 60 seconds. Use a trusted private network. If no TV service is configured, add it first."
+                self.retryCopy.isHidden = false; self.spinner.stopAnimating(); return
+            }
+            self.copied = true
             if let d, !DeVig.linked { DeVig.code = d }
             self.navigationController?.pushViewController(CheckVC(url: p, guide: e, fromSettings: self.navigationController?.viewControllers.first is MoreVC), animated: true)
         }

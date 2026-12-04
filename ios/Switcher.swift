@@ -69,6 +69,7 @@ final class Slot {
     /// Bad signal: keep the last frame up and reconnect quietly.
     func retry() {
         guard wantsPlayback, retryTask == nil, !failed else { return }
+        healthyTimer?.invalidate()
         retries += 1
         if retries > 6 { failed = true; NotificationCenter.default.post(name: Switcher.changed, object: nil); return }
         let epoch = generation
@@ -107,7 +108,7 @@ final class Slot {
     }
     func suspendPlayback() {
         wantsPlayback = false; retryGeneration += 1
-        retryTask?.cancel(); retryTask = nil; stallTimer?.invalidate()
+        retryTask?.cancel(); retryTask = nil; stallTimer?.invalidate(); healthyTimer?.invalidate()
         player.pause()
     }
     func pause() { stop() }
@@ -146,8 +147,9 @@ final class Slot {
         guard start.isFinite, end.isFinite, now.isFinite, end > start else { completion(false); return false }
         let target = max(start, min(end, now + s))
         guard abs(target - now) > 0.1 else { completion(false); return false }
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)) { ok in
-            DispatchQueue.main.async { completion(ok) }
+        let epoch = generation
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 0.5, preferredTimescale: 600)) { [weak self] ok in
+            DispatchQueue.main.async { completion(ok && self?.generation == epoch) }
         }
         return true
     }
@@ -163,7 +165,7 @@ enum Switcher {
 
     private static let path = NWPathMonitor()
     private(set) static var cellular = false
-    private(set) static var wifi = true
+    private(set) static var wifi = false
     static var lowData: Bool { cellular && Prefs.dataSaver }
     /// Only the stream on screen runs: Low Power Mode, a hot phone, or data saver on cellular.
     static var lean: Bool {

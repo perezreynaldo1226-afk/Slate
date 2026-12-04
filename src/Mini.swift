@@ -12,6 +12,7 @@ final class MiniPlayer: NSObject, NSWindowDelegate {
     private let host = MiniView()
     private weak var root: Root?
 
+    var hasStream: Bool { player?.currentItem != nil }
     var isOn: Bool { panel != nil }
     var windowNumber: Int? { panel?.windowNumber }
 
@@ -20,11 +21,12 @@ final class MiniPlayer: NSObject, NSWindowDelegate {
         stop()
         channel = ch
         let p = Pool.take(ch.url) ?? { Pool.makeRoom(for: ch.url); return Pool.make(ch.url) }()
+        guard let p else { channel = nil; r.toast("Connection limit or invalid stream"); return }
         player = p
-        p?.isMuted = SelfTest.on
-        p?.currentItem?.preferredPeakBitRate = 0
+        p.isMuted = SelfTest.on
+        p.currentItem?.preferredPeakBitRate = 0
         p?.currentItem?.preferredMaximumResolution = CGSize(width: 960, height: 540)
-        p?.play()
+        p.play()
 
         let scr = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let w: CGFloat = 400, h = w * 9 / 16

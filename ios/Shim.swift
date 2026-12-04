@@ -35,6 +35,21 @@ enum Secrets {
         return (v?.isEmpty ?? true) ? nil : v
     }
     static func set(_ k: String, _ v: String?) { let v = v ?? ""; cache[k] = v; save(k, v) }
+    // Update atomically where possible; do not delete the previous value on failure.
+    static func storeVerified(_ k: String, _ v: String) -> Bool {
+        let q = base(k)
+        let attrs = [kSecValueData as String: Data(v.utf8)]
+        var status = SecItemUpdate(q as CFDictionary, attrs as CFDictionary)
+        if status == errSecItemNotFound {
+            var a = q
+            a[kSecValueData as String] = Data(v.utf8)
+            a[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+            status = SecItemAdd(a as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { return false }
+        cache[k] = v
+        return true
+    }
     @discardableResult private static func save(_ k: String, _ v: String) -> Bool {
         SecItemDelete(base(k) as CFDictionary)
         if v.isEmpty { return true }

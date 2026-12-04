@@ -14,6 +14,8 @@ final class MultiView: NSView {
     let picker = Picker()
     let info = InfoBar()
     private let note = NSTextField(labelWithString: "")
+    private let controls = NSStackView()
+    private var controlsHide: DispatchWorkItem?
     private var noteHide: DispatchWorkItem?
     private var infoHide: DispatchWorkItem?
 
@@ -39,6 +41,7 @@ final class MultiView: NSView {
         addSubview(info)
         addSubview(note)
         addSubview(picker)
+        configureControls()
         Pool.inUse = { [weak self] in Set(self?.tiles.compactMap { $0.channel?.url } ?? []).union(MiniPlayer.shared.channel.map { [$0.url] } ?? []) }
         Pool.activeCount = { [weak self] in (self?.tiles.filter { $0.player?.currentItem != nil }.count ?? 0) + (MiniPlayer.shared.hasStream ? 1 : 0) }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -52,6 +55,34 @@ final class MultiView: NSView {
         addTrackingArea(ta)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    private func configureControls() {
+        controls.orientation = .horizontal; controls.spacing = 8
+        controls.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        controls.wantsLayer = true; controls.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.82).cgColor
+        controls.layer?.cornerRadius = 12
+        let actions: [(String, Selector)] = [("Back", #selector(controlBack)), ("Play / Pause", #selector(controlPause)), ("Sound", #selector(controlSound)), ("Add screen", #selector(controlAdd)), ("Layout", #selector(controlLayout)), ("Full screen", #selector(controlFull))]
+        for (title, action) in actions {
+            let button = NSButton(title: title, target: self, action: action)
+            button.bezelStyle = .rounded; button.controlSize = .regular
+            controls.addArrangedSubview(button)
+        }
+        addSubview(controls, positioned: .below, relativeTo: picker)
+        controls.isHidden = true
+    }
+    @objc private func controlBack() { root.closePlayer() }
+    @objc private func controlPause() { togglePause(); revealControls() }
+    @objc private func controlSound() { toggleMute(); revealControls() }
+    @objc private func controlAdd() { addScreen() }
+    @objc private func controlLayout() { toggleEven(); revealControls() }
+    @objc private func controlFull() { window?.toggleFullScreen(nil) }
+    private func revealControls() {
+        controls.isHidden = false
+        controlsHide?.cancel()
+        let task = DispatchWorkItem { [weak self] in self?.controls.isHidden = true }
+        controlsHide = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: task)
+    }
 
     // MARK: tiles
 
@@ -74,6 +105,7 @@ final class MultiView: NSView {
         tiles = []
         picker.isHidden = true
         info.isHidden = true
+        controlsHide?.cancel(); controls.isHidden = true
     }
 
     @discardableResult
@@ -189,6 +221,8 @@ final class MultiView: NSView {
         let pw = min(520, W * 0.45)
         picker.frame = NSRect(x: W - pw - 20, y: 20, width: pw, height: H - 40)
         info.frame = bounds
+        let cs = controls.fittingSize
+        controls.frame = NSRect(x: max(0, (W - cs.width) / 2), y: 12, width: cs.width, height: cs.height)
         note.sizeToFit()
         let nw = note.frame.width + 48
         note.frame = NSRect(x: (W - nw) / 2, y: 40, width: nw, height: 30)
@@ -362,6 +396,7 @@ final class MultiView: NSView {
 
     override func mouseMoved(with e: NSEvent) {
         if full { flashInfo(3) } else { tiles.forEach { $0.showChip(2.5) } }
+        revealControls()
         wake()
     }
 

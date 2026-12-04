@@ -18,12 +18,17 @@ enum Pool {
 
     /// No cap in normal use (you decide what you open). Only --shots sets one, so a test never crowds the TV.
     static var testLimit: Int?
-    static var limit: Int { testLimit ?? 99 }
+    static var providerLimit: Int {
+        get { max(1, min(8, UserDefaults.standard.object(forKey: "provider_connections") as? Int ?? 6)) }
+        set { UserDefaults.standard.set(max(1, min(8, newValue)), forKey: "provider_connections"); trim() }
+    }
+    static var limit: Int { testLimit ?? providerLimit }
     /// Streams Slate has open right now: on screen, in the mini player, and warm.
-    static var open: Int { inUse().count + parked.count }
+    static var activeCount: () -> Int = { inUse().count }
+    static var open: Int { activeCount() + parked.count }
     /// Free a warm stream so a screen about to connect stays under the limit.
     static func makeRoom(for url: String) {
-        while !parked.isEmpty, inUse().union([url]).count + parked.count > limit {
+        while !parked.isEmpty, activeCount() + 1 + parked.count > limit {
             let i = parked.firstIndex { $0.url != pinned } ?? 0
             stop(parked.remove(at: i).player)
         }
@@ -31,7 +36,7 @@ enum Pool {
     }
 
     static func make(_ url: String) -> AVPlayer? {
-        guard let u = URL(string: url) else { return nil }
+        guard open < limit, let u = URL(string: url) else { return nil }
         let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPUserAgentKey": Playlist.ua])
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 2
@@ -67,7 +72,7 @@ enum Pool {
     /// Start a stream in the background ahead of time (the game you're pointing at, the next channel).
     static func warm(_ url: String, inUse: Set<String> = []) {
         guard capacity > 0, !inUse.contains(url), !parked.contains(where: { $0.url == url }),
-              inUse.count + parked.count < limit, let p = make(url) else { return }
+              open < limit, let p = make(url) else { return }
         park(url, p)
     }
 
@@ -104,7 +109,7 @@ enum Pool {
     }
 
     private static func trim() {
-        let room = max(0, limit - inUse().count)
+        let room = max(0, limit - activeCount())
         while parked.count > min(room, max(capacity, pinned == nil ? 0 : 1)) {
             let i = parked.firstIndex { $0.url != pinned } ?? 0
             stop(parked.remove(at: i).player)
@@ -300,6 +305,9 @@ final class Tile: NSView {
         } else {
             Pool.makeRoom(for: ch.url)
             player = Pool.make(ch.url)
+        }
+        guard player != nil else {
+            health = "Unavailable"; status.stringValue = "Connection limit or invalid stream"; status.isHidden = false; restyle(); return
         }
         player?.preventsDisplaySleepDuringVideoPlayback = true
         playerLayer.player = player

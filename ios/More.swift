@@ -40,7 +40,14 @@ final class MoreVC: PageVC {
             value("Mac remote", MacLink.found ? (MacLink.macNow?.name ?? "Slate is open on your Mac") : "Looking for your Mac…", "") { [weak self] in
                 self?.navigationController?.pushViewController(RemoteVC(), animated: true)
             },
-            value("Unlink Mac", "Pair again any time", "") { [weak self] in MacLink.token = nil; self?.build() }]
+            value("Unlink Mac", "Pair again any time", "") { [weak self] in MacLink.unlink { [weak self] ok in
+                guard let self else { return }
+                if ok { self.build(); return }
+                let a = UIAlertController(title: "Mac unavailable", message: "Local unlink will not revoke the token on your Mac.", preferredStyle: .alert)
+                a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                a.addAction(UIAlertAction(title: "Unlink locally", style: .destructive) { _ in MacLink.token = nil; self.build() })
+                self.present(a, animated: true)
+            } }]
         : [value("Link with Slate on your Mac", "Send games to the Mac, take them with you, use the phone as a remote", "Link") { [weak self] in
                 self?.navigationController?.pushViewController(PairVC(), animated: true)
             }])

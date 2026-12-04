@@ -88,3 +88,10 @@ precondition(LinkPairingPayload.decode("slate-pair:" + String(repeating: "A", co
 precondition(LinkPairingPayload(fingerprint: "bad", secret: payload.secret).encode() == nil)
 precondition(LinkPairingPayload(fingerprint: payload.fingerprint, secret: "bad").encode() == nil)
 print("Pairing payload: 5 checks passed")
+
+precondition(LinkTrust.fingerprint(publicKey) == fingerprint)
+precondition(LinkTrust.matches(publicKey, expected: fingerprint))
+precondition(!LinkTrust.matches(otherPublicKey, expected: fingerprint))
+precondition(!LinkTrust.matches(publicKey, expected: "invalid"))
+precondition(!LinkTrust.matches(signingKey, expected: fingerprint))
+print("Public key pinning: 5 checks passed")

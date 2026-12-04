@@ -140,6 +140,15 @@ final class PairVC: PageVC, UITextFieldDelegate {
     private let spinner = UIActivityIndicatorView(style: .large)
     private let field = SetupVC.field("4-digit code")
     private var asked = false
+    private var copying = false
+    private var copied = false
+    private lazy var retryCopy: UIButton = {
+        let b = UIButton(type: .system)
+        b.setTitle("Retry setup transfer", for: .normal)
+        b.addAction(UIAction { [weak self] _ in self?.done() }, for: .touchUpInside)
+        b.isHidden = true
+        return b
+    }()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -153,6 +162,7 @@ final class PairVC: PageVC, UITextFieldDelegate {
         field.delegate = self; field.isHidden = true
         field.addAction(UIAction { [weak self] _ in self?.typed() }, for: .editingChanged)
         stack.addArrangedSubview(field)
+        stack.addArrangedSubview(retryCopy)
         NotificationCenter.default.addObserver(self, selector: #selector(step), name: MacLink.changed, object: nil)
         MacLink.start()
         step()
@@ -191,10 +201,18 @@ final class PairVC: PageVC, UITextFieldDelegate {
     private func done() {
         field.resignFirstResponder()
         guard copySetup else { head.text = "Linked with your Mac"; sub.text = "Send what you're watching to the Mac, take the Mac's game with you, or use the phone as a remote."; spinner.stopAnimating(); return }
+        guard !copying, !copied else { return }
+        copying = true; retryCopy.isHidden = true; field.isHidden = true
         head.text = "Copying from your Mac…"
         MacLink.setup { [weak self] p, e, d in
             guard let self else { return }
-            guard let p else { self.head.text = "Your Mac has no TV service yet"; self.sub.text = "Add it on the Mac first, or go back and type it here."; return }
+            self.copying = false
+            guard let p else {
+                self.head.text = "Setup transfer unavailable"
+                self.sub.text = "On your Mac, open Settings and choose Allow one phone setup transfer, then retry within 60 seconds. Use a trusted private network. If no TV service is configured, add it first."
+                self.retryCopy.isHidden = false; self.spinner.stopAnimating(); return
+            }
+            self.copied = true
             if let d, !DeVig.linked { DeVig.code = d }
             self.navigationController?.pushViewController(CheckVC(url: p, guide: e, fromSettings: self.navigationController?.viewControllers.first is MoreVC), animated: true)
         }

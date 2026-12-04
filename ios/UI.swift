@@ -12,6 +12,7 @@ enum Prefs {
     static var liveScore: Bool { get { bool("liveScore", true) } set { d.set(newValue, forKey: "liveScore") } }
     static var fill: Bool { get { bool("fill", false) } set { d.set(newValue, forKey: "fill") } }
     static var tab: Int { get { d.integer(forKey: "tab") } set { d.set(newValue, forKey: "tab") } }
+    static var connectionLimit: Int { get { max(1, min(4, d.object(forKey: "connectionLimit") as? Int ?? 4)) } set { d.set(max(1, min(4, newValue)), forKey: "connectionLimit") } }
     static var lastWatched: [String] { get { d.stringArray(forKey: "lastWatched") ?? [] } set { d.set(newValue, forKey: "lastWatched") } }
 }
 

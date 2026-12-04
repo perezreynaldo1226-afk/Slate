@@ -17,6 +17,8 @@ enum Link {
     private static var listener: NWListener?
     private static weak var root: Root?
     private static var tokens = Set(UserDefaults.standard.stringArray(forKey: "link_tokens") ?? [])
+    private static var pairingFailures = 0
+    private static var pairingLockedUntil = Date.distantPast
     private static var code: (value: String, until: Date)?
 
     static func start(_ r: Root) {
@@ -27,6 +29,7 @@ enum Link {
         l.service = NWListener.Service(name: "Slate", type: "_slate._tcp")
         l.newConnectionHandler = { c in
             c.start(queue: .main)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { c.cancel() }
             read(c, Data())
         }
         l.stateUpdateHandler = { s in NSLog("SlateLink listener \(s)"); if case .failed = s { l.cancel(); DispatchQueue.main.asyncAfter(deadline: .now() + 5) { start(r) } } }
@@ -52,19 +55,19 @@ enum Link {
         guard let end = d.range(of: Data("\r\n\r\n".utf8)), let head = String(data: d[..<end.lowerBound], encoding: .utf8) else { return nil }
         let lines = head.components(separatedBy: "\r\n")
         let first = lines[0].split(separator: " ")
-        guard first.count >= 2 else { return nil }
+        guard first.count >= 2, !first[1].isEmpty, first[1].first == "/" else { return nil }
         var h: [String: String] = [:]
         for l in lines.dropFirst() { if let i = l.firstIndex(of: ":") { h[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces) } }
         let len = Int(h["content-length"] ?? "0") ?? 0
         let bodyData = d[end.upperBound...]
-        guard bodyData.count >= len else { return nil }
+        guard len >= 0, len <= 65_536, bodyData.count >= len else { return nil }
         let body = (try? JSONSerialization.jsonObject(with: Data(bodyData.prefix(len)))) as? [String: Any] ?? [:]
-        return Request(method: String(first[0]), path: String(first[1].split(separator: "?")[0]), headers: h, body: body)
+        return Request(method: String(first[0]), path: String(first[1].split(separator: "?", omittingEmptySubsequences: false)[0]), headers: h, body: body)
     }
 
     private static func respond(_ c: NWConnection, _ r: (Int, [String: Any])) {
         let body = (try? JSONSerialization.data(withJSONObject: r.1)) ?? Data("{}".utf8)
-        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found"][r.0] ?? "OK"
+        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests"][r.0] ?? "OK"
         var out = Data("HTTP/1.1 \(r.0) \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
         out.append(body)
         c.send(content: out, completion: .contentProcessed { _ in c.cancel() })
@@ -81,11 +84,15 @@ enum Link {
         guard let t = r.headers["x-slate-token"], tokens.contains(t) else { return (401, ["error": "pair first"]) }
 
         switch (r.method, r.path) {
+        case ("POST", "/unlink"):
+            tokens.remove(t)
+            UserDefaults.standard.set(Array(tokens), forKey: "link_tokens")
+            return (200, ["ok": true])
         case ("GET", "/setup"):
             return (200, ["playlist": Playlist.link ?? "", "epg": Secrets.get("epg_url") ?? "", "devig": DeVig.code])
         case ("GET", "/now"):
             let list = open ? player.channels.map { ["name": $0.name, "url": $0.url] } : []
-            return (200, ["open": open, "focus": player.focus, "playing": list])
+            return (200, ["open": open, "focus": player.focus, "playing": list, "connections": Pool.open, "connectionLimit": Pool.limit])
         case ("POST", "/play"):
             guard let url = r.body["url"] as? String, !url.isEmpty else { return (400, [:]) }
             let c = Playlist.channels.first { $0.url == url }
@@ -102,6 +109,7 @@ enum Link {
             case "mute": player.toggleMute()
             case "pause": player.togglePause()
             case "close": root.closePlayer()
+            case "handoff": root.closePlayer(); MiniPlayer.shared.stop(); Pool.drain()
             default: return (400, [:])
             }
             return (200, ["ok": true, "open": !player.isHidden, "focus": player.focus])
@@ -111,7 +119,10 @@ enum Link {
     }
 
     private static func pair(_ typed: String?) -> (Int, [String: Any]) {
+        guard Date() >= pairingLockedUntil else { return (429, ["error": "pairing temporarily locked"]) }
         guard let typed else {
+            if let existing = code, existing.until > Date() { return (200, ["ok": true]) }
+            pairingFailures = 0
             let v = String(format: "%04d", Int.random(in: 0...9999))
             code = (v, Date().addingTimeInterval(120))
             let msg = "iPhone pairing code: \(v)"
@@ -122,7 +133,13 @@ enum Link {
             NSSound(named: "Glass")?.play()
             return (200, ["ok": true])
         }
-        guard let c = code, c.until > Date(), c.value == typed else { return (401, ["error": "wrong code"]) }
+        guard let c = code, c.until > Date() else { return (401, ["error": "expired code"]) }
+        guard c.value == typed else {
+            pairingFailures += 1
+            if pairingFailures >= 5 { code = nil; pairingLockedUntil = Date().addingTimeInterval(120) }
+            return (401, ["error": "wrong code"])
+        }
+        pairingFailures = 0
         code = nil
         let t = UUID().uuidString
         tokens.insert(t)

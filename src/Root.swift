@@ -281,6 +281,11 @@ final class Root: NSView {
             .init(title: Loudness.label) { [weak self] in
                 if Loudness.supported { Loudness.on.toggle() }; self?.settings()
             },
+            .init(title: "Provider connections: \(Pool.providerLimit)") { [weak self] in
+                let next = Pool.providerLimit % 8 + 1
+                guard next >= Pool.activeCount() else { self?.toast("Close active screens before lowering the limit"); return }
+                Pool.providerLimit = next; self?.settings()
+            },
             .init(title: "Streams kept warm: \(Pool.capacity)" + (Pool.capacity == 0 ? " (instant switching off)" : "  ·  lower it if your provider limits connections")) { [weak self] in
                 Pool.capacity = (Pool.capacity + 1) % 5; self?.settings()
             },

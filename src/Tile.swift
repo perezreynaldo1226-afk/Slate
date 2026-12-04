@@ -18,12 +18,17 @@ enum Pool {
 
     /// No cap in normal use (you decide what you open). Only --shots sets one, so a test never crowds the TV.
     static var testLimit: Int?
-    static var limit: Int { testLimit ?? 99 }
+    static var providerLimit: Int {
+        get { max(1, min(8, UserDefaults.standard.object(forKey: "provider_connections") as? Int ?? 6)) }
+        set { UserDefaults.standard.set(max(1, min(8, newValue)), forKey: "provider_connections"); trim() }
+    }
+    static var limit: Int { testLimit ?? providerLimit }
     /// Streams Slate has open right now: on screen, in the mini player, and warm.
-    static var open: Int { inUse().count + parked.count }
+    static var activeCount: () -> Int = { inUse().count }
+    static var open: Int { activeCount() + parked.count }
     /// Free a warm stream so a screen about to connect stays under the limit.
     static func makeRoom(for url: String) {
-        while !parked.isEmpty, inUse().union([url]).count + parked.count > limit {
+        while !parked.isEmpty, activeCount() + 1 + parked.count > limit {
             let i = parked.firstIndex { $0.url != pinned } ?? 0
             stop(parked.remove(at: i).player)
         }
@@ -31,7 +36,7 @@ enum Pool {
     }
 
     static func make(_ url: String) -> AVPlayer? {
-        guard let u = URL(string: url) else { return nil }
+        guard open < limit, let u = URL(string: url) else { return nil }
         let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPUserAgentKey": Playlist.ua])
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 2
@@ -47,13 +52,14 @@ enum Pool {
         guard let i = parked.firstIndex(where: { $0.url == url }) else { return nil }
         let w = parked.remove(at: i)
         NotificationCenter.default.post(name: poolChanged, object: nil)
-        if w.player.currentItem?.status == .failed { stop(w.player); return nil }
+        if w.player.currentItem == nil || w.player.currentItem?.status == .failed { stop(w.player); return nil }
+        w.player.currentItem?.preferredPeakBitRate = 0
         return w.player
     }
 
     /// Hand a player back when a tile switches away or closes: it keeps playing muted and small.
     static func park(_ url: String, _ p: AVPlayer) {
-        guard capacity > 0, p.currentItem?.status != .failed else { stop(p); return }
+        guard capacity > 0, p.currentItem != nil, p.currentItem?.status != .failed else { stop(p); return }
         parked.removeAll { if $0.url == url { stop($0.player); return true }; return false }
         p.isMuted = true
         p.preventsDisplaySleepDuringVideoPlayback = false
@@ -66,7 +72,7 @@ enum Pool {
     /// Start a stream in the background ahead of time (the game you're pointing at, the next channel).
     static func warm(_ url: String, inUse: Set<String> = []) {
         guard capacity > 0, !inUse.contains(url), !parked.contains(where: { $0.url == url }),
-              inUse.count + parked.count < limit, let p = make(url) else { return }
+              open < limit, let p = make(url) else { return }
         park(url, p)
     }
 
@@ -76,7 +82,10 @@ enum Pool {
     static var warmCount: Int { parked.count }
     /// The stream Tonight is previewing: kept over others when the pool is full, and a bit sharper.
     static var pinned: String? {
-        didSet { if let u = pinned { peek(u)?.currentItem?.preferredPeakBitRate = 2_500_000 } }
+        didSet {
+            if let old = oldValue, old != pinned { peek(old)?.currentItem?.preferredPeakBitRate = 900_000 }
+            if let u = pinned { peek(u)?.currentItem?.preferredPeakBitRate = 2_500_000 }
+        }
     }
     static func warmPinned(_ url: String) {
         pinned = url
@@ -100,7 +109,7 @@ enum Pool {
     }
 
     private static func trim() {
-        let room = max(0, limit - inUse().count)
+        let room = max(0, limit - activeCount())
         while parked.count > min(room, max(capacity, pinned == nil ? 0 : 1)) {
             let i = parked.firstIndex { $0.url != pinned } ?? 0
             stop(parked.remove(at: i).player)
@@ -113,7 +122,7 @@ enum Pool {
         p.replaceCurrentItem(with: nil)
     }
 
-    static func drain() { parked.forEach { stop($0.player) }; parked = [] }
+    static func drain() { pending?.cancel(); pending = nil; lastAsked = ""; parked.forEach { stop($0.player) }; parked = []; NotificationCenter.default.post(name: poolChanged, object: nil) }
 }
 
 /// The label on a tile: the game's score (or the channel) on dark glass, stream health under it when asked,
@@ -206,6 +215,9 @@ final class Tile: NSView {
     var pinnedChip = false                        // small tiles beside the big one keep their score showing
     var number = 0
     private var retryAt: Date?
+    private var recoveryAttempts = 0
+    private var healthySince: Date?
+    private var waitingSince: Date?
     private var chipHideAt = Date.distantPast
     private var startedAt = Date()
     private var lastDropped = 0, lastStalls = 0, lastEvents = 0
@@ -268,11 +280,12 @@ final class Tile: NSView {
     }
 
     func play(_ ch: Channel) {
-        if let old = channel, old.url == ch.url, player != nil { showChip(4); return }
+        if let old = channel, old.url == ch.url, player != nil, recoveryAttempts < 6 { showChip(4); return }
+        if recoveryAttempts >= 6, let p = player { Pool.stop(p); playerLayer.player = nil; player = nil }
         parkCurrent()
         channel = ch
         lastScore = ""
-        retryAt = nil
+        retryAt = nil; recoveryAttempts = 0; healthySince = nil; waitingSince = nil
         start()
         showChip(4)
     }
@@ -292,6 +305,9 @@ final class Tile: NSView {
         } else {
             Pool.makeRoom(for: ch.url)
             player = Pool.make(ch.url)
+        }
+        guard player != nil else {
+            health = "Unavailable"; status.stringValue = "Connection limit or invalid stream"; status.isHidden = false; restyle(); return
         }
         player?.preventsDisplaySleepDuringVideoPlayback = true
         playerLayer.player = player
@@ -517,20 +533,32 @@ final class Tile: NSView {
         guard channel != nil, let p = player else { return }
         applyAudio()
         let item = p.currentItem
-        if item == nil || item?.status == .failed || item?.error != nil {
+        if paused { healthySince = nil; waitingSince = nil; health = "Paused"; restyle(); return }
+        if p.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+            if waitingSince == nil { waitingSince = Date() }
+        } else { waitingSince = nil }
+        let stalled = waitingSince.map { Date().timeIntervalSince($0) > 20 } ?? false
+        if item == nil || item?.status == .failed || item?.error != nil || stalled {
+            healthySince = nil
+            guard recoveryAttempts < 6 else {
+                health = "Failed"; status.stringValue = "Feed unavailable · choose channel to retry"; status.isHidden = false; restyle(); return
+            }
             health = "Reconnecting"
             if retryAt == nil {
-                retryAt = Date().addingTimeInterval(2)
+                retryAt = Date().addingTimeInterval(min(30, pow(2.0, Double(recoveryAttempts + 1))))
                 status.stringValue = "Feed dropped · reconnecting…"
                 status.isHidden = false
             } else if Date() > retryAt! {
-                retryAt = nil
+                retryAt = nil; recoveryAttempts += 1; waitingSince = nil
                 Pool.stop(p)
                 player = nil
                 start()
             }
         } else if p.timeControlStatus == .playing {
-            if firstFrame == nil {
+            retryAt = nil
+            if healthySince == nil { healthySince = Date() }
+            if let since = healthySince, Date().timeIntervalSince(since) >= 30 { recoveryAttempts = 0 }
+            if firstFrame == nil && playerLayer.isReadyForDisplay {
                 firstFrame = Date().timeIntervalSince(startedAt)
                 NSLog("first-frame %.1fs %@", firstFrame!, channel?.name ?? "")
             }
@@ -543,6 +571,7 @@ final class Tile: NSView {
             updatePill()
             updateEnhance()
         } else if p.timeControlStatus == .waitingToPlayAtSpecifiedRate && firstFrame != nil {
+            healthySince = nil
             health = "Buffering"
         } else if p.timeControlStatus == .paused && !paused {
             p.play()

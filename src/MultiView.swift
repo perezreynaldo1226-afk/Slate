@@ -40,6 +40,7 @@ final class MultiView: NSView {
         addSubview(note)
         addSubview(picker)
         Pool.inUse = { [weak self] in Set(self?.tiles.compactMap { $0.channel?.url } ?? []).union(MiniPlayer.shared.channel.map { [$0.url] } ?? []) }
+        Pool.activeCount = { [weak self] in (self?.tiles.filter { $0.player?.currentItem != nil }.count ?? 0) + (MiniPlayer.shared.hasStream ? 1 : 0) }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self, !self.isHidden else { return }
             self.tiles.forEach { $0.tick() }

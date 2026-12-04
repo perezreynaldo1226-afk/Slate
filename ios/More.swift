@@ -18,7 +18,8 @@ final class MoreVC: PageVC {
             toggle("Picture-in-picture when you leave", "Swipe home and the game keeps playing", Prefs.autoPiP) { Prefs.autoPiP = $0 },
             toggle("Live score on Lock Screen", "And in the Dynamic Island while a game plays", Prefs.liveScore) { Prefs.liveScore = $0; Live.update() },
             toggle("Don't-miss alerts", "Suggests a close game for your picks; never switches by itself", Prefs.dontMiss) { Prefs.dontMiss = $0 },
-            toggle("Cellular data saver", "Lower quality and only the stream on screen stays warm off Wi-Fi", Prefs.dataSaver) { Prefs.dataSaver = $0 },
+            value("Provider connections", "Maximum simultaneous game streams on this iPhone", "\(Prefs.connectionLimit)") { [weak self] in self?.chooseConnectionLimit() },
+            toggle("Cellular data saver", "Lower quality and only the stream on screen stays warm off Wi-Fi", Prefs.dataSaver) { Prefs.dataSaver = $0; Switcher.rebalance(); Switcher.post() },
             value("Spoiler delay", "Scores and alerts wait so they don't beat the stream", Spoilers.label) { [weak self] in Spoilers.next(); Haptic.tick(); self?.build() }])
 
         let chans = Playlist.channels.count
@@ -39,7 +40,14 @@ final class MoreVC: PageVC {
             value("Mac remote", MacLink.found ? (MacLink.macNow?.name ?? "Slate is open on your Mac") : "Looking for your Mac…", "") { [weak self] in
                 self?.navigationController?.pushViewController(RemoteVC(), animated: true)
             },
-            value("Unlink Mac", "Pair again any time", "") { [weak self] in MacLink.token = nil; self?.build() }]
+            value("Unlink Mac", "Pair again any time", "") { [weak self] in MacLink.unlink { [weak self] ok in
+                guard let self else { return }
+                if ok { self.build(); return }
+                let a = UIAlertController(title: "Mac unavailable", message: "Local unlink will not revoke the token on your Mac.", preferredStyle: .alert)
+                a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                a.addAction(UIAlertAction(title: "Unlink locally", style: .destructive) { _ in MacLink.token = nil; self.build() })
+                self.present(a, animated: true)
+            } }]
         : [value("Link with Slate on your Mac", "Send games to the Mac, take them with you, use the phone as a remote", "Link") { [weak self] in
                 self?.navigationController?.pushViewController(PairVC(), animated: true)
             }])
@@ -52,6 +60,18 @@ final class MoreVC: PageVC {
         foot.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(footTap)))
         gap(10); stack.addArrangedSubview(foot)
         gap(Switcher.current != nil ? 70 : 0)
+    }
+
+    private func chooseConnectionLimit() {
+        let a = UIAlertController(title: "Provider connections", message: "Choose the number your subscription permits on this device.", preferredStyle: .alert)
+        for count in 1...4 {
+            a.addAction(UIAlertAction(title: String(count), style: .default) { [weak self] _ in
+                Prefs.connectionLimit = count
+                Switcher.rebalance(); Switcher.post(); self?.build()
+            })
+        }
+        a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(a, animated: true)
     }
 
     /// Hidden: 5 quick taps on the version line turn team and channel logos on or off.

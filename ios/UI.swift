@@ -2,6 +2,21 @@ import UIKit
 
 // Small building blocks shared by every screen.
 
+// Store URL lists in Keychain; migrate legacy preferences only after a verified write.
+private enum SecureURLList {
+    static func read(_ key: String) -> [String] {
+        if let raw = Secrets.get("urls." + key), let data = raw.data(using: .utf8),
+           let values = try? JSONDecoder().decode([String].self, from: data) { return values }
+        let legacy = UserDefaults.standard.stringArray(forKey: key) ?? []
+        if !legacy.isEmpty { write(key, legacy) }
+        return legacy
+    }
+    static func write(_ key: String, _ values: [String]) {
+        guard let data = try? JSONEncoder().encode(values), let raw = String(data: data, encoding: .utf8) else { return }
+        if Secrets.storeVerified("urls." + key, raw) { UserDefaults.standard.removeObject(forKey: key) }
+    }
+}
+
 enum Prefs {
     private static let d = UserDefaults.standard
     private static func bool(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) as? Bool ?? def }
@@ -12,17 +27,18 @@ enum Prefs {
     static var liveScore: Bool { get { bool("liveScore", true) } set { d.set(newValue, forKey: "liveScore") } }
     static var fill: Bool { get { bool("fill", false) } set { d.set(newValue, forKey: "fill") } }
     static var tab: Int { get { d.integer(forKey: "tab") } set { d.set(newValue, forKey: "tab") } }
-    static var lastWatched: [String] { get { d.stringArray(forKey: "lastWatched") ?? [] } set { d.set(newValue, forKey: "lastWatched") } }
+    static var connectionLimit: Int { get { max(1, min(4, d.object(forKey: "connectionLimit") as? Int ?? 4)) } set { d.set(max(1, min(4, newValue)), forKey: "connectionLimit") } }
+    static var lastWatched: [String] { get { SecureURLList.read("lastWatched") } set { SecureURLList.write("lastWatched", newValue) } }
 }
 
 enum Favorites {
     static let changed = Notification.Name("favorites.changed")
-    private static var urls: [String] = UserDefaults.standard.stringArray(forKey: "favorites") ?? []
+    private static var urls: [String] = SecureURLList.read("favorites")
     static func has(_ c: Channel) -> Bool { urls.contains(c.url) }
     static func toggle(_ c: Channel) { has(c) ? urls.removeAll { $0 == c.url } : urls.append(c.url); save() }
     static func set(_ c: Channel, _ on: Bool) { if on != has(c) { toggle(c) } }
     static var list: [Channel] { urls.compactMap { u in Playlist.channels.first { $0.url == u } } }
-    private static func save() { UserDefaults.standard.set(urls, forKey: "favorites"); NotificationCenter.default.post(name: changed, object: nil) }
+    private static func save() { SecureURLList.write("favorites", urls); NotificationCenter.default.post(name: changed, object: nil) }
 }
 
 enum Haptic {

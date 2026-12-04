@@ -16,6 +16,7 @@ final class MultiView: NSView {
     private let note = NSTextField(labelWithString: "")
     private let controls = NSStackView()
     private var controlsHide: DispatchWorkItem?
+    private var controlButtons: [NSButton] = []
     private var noteHide: DispatchWorkItem?
     private var infoHide: DispatchWorkItem?
 
@@ -61,11 +62,14 @@ final class MultiView: NSView {
         controls.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
         controls.wantsLayer = true; controls.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.82).cgColor
         controls.layer?.cornerRadius = 12
-        let actions: [(String, Selector)] = [("Back", #selector(controlBack)), ("Play / Pause", #selector(controlPause)), ("Sound", #selector(controlSound)), ("Add screen", #selector(controlAdd)), ("Layout", #selector(controlLayout)), ("Full screen", #selector(controlFull))]
-        for (title, action) in actions {
+        let actions: [(String, String, Selector)] = [("Back", "chevron.left", #selector(controlBack)), ("Pause", "pause.fill", #selector(controlPause)), ("Sound", "speaker.wave.2.fill", #selector(controlSound)), ("Channel", "tv", #selector(controlChannel)), ("Add screen", "plus.rectangle", #selector(controlAdd)), ("Remove screen", "minus.rectangle", #selector(controlRemove)), ("Layout", "square.grid.2x2", #selector(controlLayout)), ("Full screen", "arrow.up.left.and.arrow.down.right", #selector(controlFull))]
+        for (title, symbol, action) in actions {
             let button = NSButton(title: title, target: self, action: action)
             button.bezelStyle = .rounded; button.controlSize = .regular
-            controls.addArrangedSubview(button)
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            button.imagePosition = .imageOnly; button.toolTip = title; button.setAccessibilityLabel(title)
+            button.widthAnchor.constraint(equalToConstant: 34).isActive = true
+            controlButtons.append(button); controls.addArrangedSubview(button)
         }
         addSubview(controls, positioned: .below, relativeTo: picker)
         controls.isHidden = true
@@ -73,10 +77,22 @@ final class MultiView: NSView {
     @objc private func controlBack() { root.closePlayer() }
     @objc private func controlPause() { togglePause(); revealControls() }
     @objc private func controlSound() { toggleMute(); revealControls() }
+    @objc private func controlChannel() { openPicker() }
+    @objc private func controlRemove() { if tiles.count > 1 { removeFocused(); revealControls() } }
     @objc private func controlAdd() { addScreen() }
     @objc private func controlLayout() { toggleEven(); revealControls() }
     @objc private func controlFull() { window?.toggleFullScreen(nil) }
     private func revealControls() {
+        guard !tiles.isEmpty, picker.isHidden else { return }
+        let paused = tiles.indices.contains(focus) && tiles[focus].paused
+        if controlButtons.count == 8 {
+            controlButtons[1].image = NSImage(systemSymbolName: paused ? "play.fill" : "pause.fill", accessibilityDescription: paused ? "Play" : "Pause")
+            controlButtons[1].toolTip = paused ? "Play" : "Pause"; controlButtons[1].setAccessibilityLabel(paused ? "Play" : "Pause")
+            controlButtons[2].image = NSImage(systemSymbolName: Tile.muteAll ? "speaker.slash.fill" : "speaker.wave.2.fill", accessibilityDescription: "Sound")
+            controlButtons[4].isEnabled = tiles.count < 4
+            controlButtons[5].isEnabled = tiles.count > 1
+            controlButtons[6].isEnabled = tiles.count > 2
+        }
         controls.isHidden = false
         controlsHide?.cancel()
         let task = DispatchWorkItem { [weak self] in self?.controls.isHidden = true }
@@ -222,7 +238,7 @@ final class MultiView: NSView {
         picker.frame = NSRect(x: W - pw - 20, y: 20, width: pw, height: H - 40)
         info.frame = bounds
         let cs = controls.fittingSize
-        controls.frame = NSRect(x: max(0, (W - cs.width) / 2), y: 12, width: cs.width, height: cs.height)
+        controls.frame = NSRect(x: max(0, (W - cs.width) / 2), y: 16, width: cs.width, height: cs.height)
         note.sizeToFit()
         let nw = note.frame.width + 48
         note.frame = NSRect(x: (W - nw) / 2, y: 40, width: nw, height: 30)
@@ -326,6 +342,7 @@ final class MultiView: NSView {
     }
 
     func openPicker() {
+        controls.isHidden = true; controlsHide?.cancel()
         picker.open(title: tiles.count > 1 ? "Screen \(focus + 1)" : "Pick a channel")
     }
 

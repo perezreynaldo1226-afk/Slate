@@ -37,3 +37,22 @@ for invalid in [
 precondition(request("POST /pair HTTP/1.1\r\nContent-Length: 2", "xx") == nil)
 precondition(request("POST /pair HTTP/1.1\r\nContent-Length: 2", "{") == nil)
 print("HTTP parser: 15 cases passed")
+
+var enrollment = LinkEnrollment()
+let epoch = Date(timeIntervalSince1970: 1000)
+guard let firstSecret = enrollment.issue(now: epoch) else { fatalError("Secure random generation failed") }
+precondition(Data(base64Encoded: firstSecret)?.count == 32)
+precondition(!enrollment.consume("invalid", now: epoch))
+precondition(!enrollment.consume(Data(repeating: 0, count: 32).base64EncodedString(), now: epoch))
+precondition(enrollment.consume(firstSecret, now: epoch.addingTimeInterval(119)))
+precondition(!enrollment.consume(firstSecret, now: epoch.addingTimeInterval(119)))
+guard let expired = enrollment.issue(now: epoch) else { fatalError("Enrollment generation failed") }
+precondition(!enrollment.consume(expired, now: epoch.addingTimeInterval(120)))
+guard let revoked = enrollment.issue(now: epoch) else { fatalError("Enrollment generation failed") }
+enrollment.revoke()
+precondition(!enrollment.consume(revoked, now: epoch))
+guard let old = enrollment.issue(now: epoch), let replacement = enrollment.issue(now: epoch) else { fatalError("Enrollment generation failed") }
+precondition(old != replacement)
+precondition(!enrollment.consume(old, now: epoch))
+precondition(enrollment.consume(replacement, now: epoch))
+print("Secure enrollment: 10 checks passed")

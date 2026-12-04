@@ -28,12 +28,16 @@ final class BetsVC: PageVC {
         if open.isEmpty && done.isEmpty && DeVig.error == nil {
             gap(30); stack.addArrangedSubview(label("No bets right now.", S.font(16), S.dim))
         }
+        let overview = Card()
+        overview.stack.addArrangedSubview(label("DeVig", S.font(23, .bold)))
+        overview.stack.addArrangedSubview(label("\(open.count) open · \(done.count) settled", S.font(15), S.dim))
+        stack.addArrangedSubview(overview)
         if !open.isEmpty {
             stack.addArrangedSubview(section("Open · \(open.count)"))
             open.forEach { stack.addArrangedSubview(BetCard($0)) }
         }
         if !done.isEmpty {
-            gap(8); stack.addArrangedSubview(section("Settled"))
+            gap(8); stack.addArrangedSubview(section("Settled · \(done.count)"))
             done.forEach { stack.addArrangedSubview(BetCard($0)) }
         }
         gap(Switcher.current != nil ? 70 : 0)

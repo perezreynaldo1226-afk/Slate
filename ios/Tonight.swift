@@ -55,6 +55,10 @@ final class TonightVC: PageVC {
             return
         }
 
+        let heading = label("Game night.", S.font(34, .heavy), lines: 0)
+        stack.addArrangedSubview(heading)
+        stack.addArrangedSubview(label("\(live.count) live · \(later.count) upcoming", S.font(15, .medium), S.dim))
+        gap(6)
         if !sports.isEmpty {
             let row = ChipRow()
             var chips = [Chip("All", on: sport == nil)]
@@ -109,7 +113,7 @@ final class TonightVC: PageVC {
 
     private func hero(_ g: Game) -> UIView {
         let card = UIControl()
-        card.backgroundColor = S.card; card.layer.cornerRadius = 20; card.layer.cornerCurve = .continuous; card.clipsToBounds = true
+        card.backgroundColor = S.card; card.layer.cornerRadius = 22; card.layer.borderWidth = 1 / UIScreen.main.scale; card.layer.borderColor = S.line.cgColor; card.layer.cornerCurve = .continuous; card.clipsToBounds = true
         let video = UIView(); video.backgroundColor = UIColor(argb: 0xFF101216); video.isUserInteractionEnabled = false
         video.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(video)
@@ -132,7 +136,12 @@ final class TonightVC: PageVC {
         let betLine = label(bets.isEmpty ? "" : "\(bets.count) bet\(bets.count == 1 ? "" : "s") on this · " + bets.map { "\($0.won)/\($0.n)" }.joined(separator: ", "), S.font(13, .semibold), S.amber)
         betLine.isHidden = bets.isEmpty
         let plus = addButton(g)
-        let watchLabel = label(g.channels.isEmpty ? "Channel unavailable" : "▶  Watch game", S.font(14, .semibold), S.ink)
+        let watchLabel = PaddedLabel()
+        watchLabel.text = g.channels.isEmpty ? "Channel unavailable" : "▶  Watch game"
+        watchLabel.font = S.font(16, .bold); watchLabel.textColor = .white
+        watchLabel.backgroundColor = g.channels.isEmpty ? S.well : S.accent
+        watchLabel.textAlignment = .center; watchLabel.layer.cornerRadius = 12; watchLabel.clipsToBounds = true
+        watchLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
         let info = vstack([hstack([liveTag, status, UIView()], 8), teams, score, betLine, watchLabel], 6)
         info.isUserInteractionEnabled = false
         info.translatesAutoresizingMaskIntoConstraints = false; card.addSubview(info)

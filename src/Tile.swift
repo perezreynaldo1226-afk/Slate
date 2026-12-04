@@ -520,7 +520,7 @@ final class Tile: NSView {
         chip.isHidden = quiet || channel == nil || !(pinnedChip || fresh)
         chip.needsDisplay = true
         layer?.borderWidth = ring ? 2 : glow ? 3 : 0
-        layer?.borderColor = S.amber.cgColor
+        layer?.borderColor = (glow ? S.amber : S.accent).cgColor
         let sc = Library.scoreLine(on: channel) ?? ""
         let num = sc.components(separatedBy: "  ·  ").first ?? ""
         if !lastScore.isEmpty && num != lastScore && !num.isEmpty && Scores.ticked(Library.liveGame(on: channel)) { chip.pulse(); showChip(4) }

@@ -133,7 +133,7 @@ final class GuideView: Canvas {
                 let r = NSRect(x: gx, y: y, width: gw, height: rowH - 4)
                 rr(r, 6, S.card)
                 text("No guide info", S.f(12), S.faint, NSRect(x: r.minX + 12, y: r.midY - 8, width: 200, height: 16))
-                if i == row && keyboard { rrStroke(r.insetBy(dx: 0.75, dy: 0.75), 6, S.amber, 1.5) }
+                if i == row && keyboard { rrStroke(r.insetBy(dx: 0.75, dy: 0.75), 6, S.accent, 1.5) }
                 continue
             }
             for s in ss {
@@ -155,7 +155,7 @@ final class GuideView: Canvas {
                     text(s.title, S.f(12, .semibold), ink, NSRect(x: r.minX + 10, y: r.minY + 9, width: r.width - 16, height: 16))
                     text(live ? Fmt.left(s.stop, now) : Fmt.ampm(s.start), S.f(11), S.faint, NSRect(x: r.minX + 10, y: r.minY + 27, width: r.width - 16, height: 14))
                 }
-                if f && keyboard { rrStroke(r.insetBy(dx: 0.75, dy: 0.75), 6, S.amber, 1.5) }
+                if f && keyboard { rrStroke(r.insetBy(dx: 0.75, dy: 0.75), 6, S.accent, 1.5) }
             }
         } }
         NSGraphicsContext.restoreGraphicsState()

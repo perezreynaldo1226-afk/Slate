@@ -73,6 +73,7 @@ class Card: UIView {
     init(padding: CGFloat = 14, radius: CGFloat = 18) {
         super.init(frame: .zero)
         backgroundColor = S.card; layer.cornerRadius = radius; layer.cornerCurve = .continuous
+        layer.borderWidth = 1 / UIScreen.main.scale; layer.borderColor = S.line.cgColor
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -100,8 +101,8 @@ final class Chip: UIButton {
     }
     required init?(coder: NSCoder) { fatalError() }
     private func paint() {
-        configuration?.baseBackgroundColor = on ? S.ink : S.well
-        configuration?.baseForegroundColor = on ? S.bg : S.ink
+        configuration?.baseBackgroundColor = on ? S.accent : S.well
+        configuration?.baseForegroundColor = on ? .white : S.ink
     }
 }
 

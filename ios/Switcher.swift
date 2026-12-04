@@ -107,8 +107,17 @@ final class Slot {
 
     /// Jump to the live edge.
     func goLive() {
-        guard let item = player.currentItem, let r = item.seekableTimeRanges.last?.timeRangeValue else { player.play(); return }
-        player.seek(to: CMTimeRangeGetEnd(r) - CMTime(seconds: 3, preferredTimescale: 600)) { _ in self.player.play() }
+        guard wantsPlayback, let item = player.currentItem else { return }
+        guard let r = item.seekableTimeRanges.last?.timeRangeValue else { player.play(); return }
+        let start = CMTimeGetSeconds(r.start), end = CMTimeGetSeconds(CMTimeRangeGetEnd(r))
+        guard start.isFinite, end.isFinite, end > start else { return }
+        let epoch = generation
+        player.seek(to: CMTime(seconds: max(start, end - 3), preferredTimescale: 600)) { [weak self] ok in
+            DispatchQueue.main.async {
+                guard let self, ok, self.generation == epoch, self.wantsPlayback else { return }
+                self.player.play()
+            }
+        }
     }
     @discardableResult func skip(_ s: Double, completion: @escaping (Bool) -> Void = { _ in }) -> Bool {
         guard let item = player.currentItem, let range = item.seekableTimeRanges.last?.timeRangeValue else { completion(false); return false }

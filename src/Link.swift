@@ -3,7 +3,7 @@ import Network
 
 /// Lets Slate on an iPhone (and later the Onn) find this Mac on the home Wi-Fi and talk to it.
 /// Plain HTTP + JSON on port 8790, advertised over Bonjour as _slate._tcp. Anything beyond /hello needs a token
-/// the phone gets by typing the 4-digit code this Mac shows (so nobody else on the network can read your links).
+/// the phone gets by typing the 4-digit code this Mac shows. HTTP is not encrypted; use only on trusted networks.
 ///
 ///   GET  /hello                   {app, kind, v, open}
 ///   POST /pair      {}            shows a code on this Mac for 2 minutes
@@ -16,7 +16,23 @@ enum Link {
     static let port: NWEndpoint.Port = 8790
     private static var listener: NWListener?
     private static weak var root: Root?
-    private static var tokens = Set(UserDefaults.standard.stringArray(forKey: "link_tokens") ?? [])
+    private static var tokens: Set<String> = {
+        if let saved = Secrets.get("link_tokens"), let data = saved.data(using: .utf8),
+           let values = try? JSONDecoder().decode([String].self, from: data) { return Set(values) }
+        let legacy = Set(UserDefaults.standard.stringArray(forKey: "link_tokens") ?? [])
+        if persistTokens(legacy) { UserDefaults.standard.removeObject(forKey: "link_tokens") }
+        return legacy
+    }()
+    private static func persistTokens(_ values: Set<String>) -> Bool {
+        guard let data = try? JSONEncoder().encode(Array(values)), let value = String(data: data, encoding: .utf8) else { return false }
+        return Secrets.set("link_tokens", value)
+    }
+    static func revokeAll() -> Bool {
+        guard persistTokens([]) else { return false }
+        tokens.removeAll(); code = nil
+        UserDefaults.standard.removeObject(forKey: "link_tokens")
+        return true
+    }
     private static var pairingFailures = 0
     private static var pairingLockedUntil = Date.distantPast
     private static var code: (value: String, until: Date)?
@@ -67,8 +83,8 @@ enum Link {
 
     private static func respond(_ c: NWConnection, _ r: (Int, [String: Any])) {
         let body = (try? JSONSerialization.data(withJSONObject: r.1)) ?? Data("{}".utf8)
-        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests"][r.0] ?? "OK"
-        var out = Data("HTTP/1.1 \(r.0) \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
+        let status = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests", 500: "Internal Server Error"][r.0] ?? "OK"
+        var out = Data("HTTP/1.1 \(r.0) \(status)\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
         out.append(body)
         c.send(content: out, completion: .contentProcessed { _ in c.cancel() })
     }
@@ -85,8 +101,9 @@ enum Link {
 
         switch (r.method, r.path) {
         case ("POST", "/unlink"):
-            tokens.remove(t)
-            UserDefaults.standard.set(Array(tokens), forKey: "link_tokens")
+            var next = tokens; next.remove(t)
+            guard persistTokens(next) else { return (500, ["error": "storage unavailable"]) }
+            tokens = next
             return (200, ["ok": true])
         case ("GET", "/setup"):
             return (200, ["playlist": Playlist.link ?? "", "epg": Secrets.get("epg_url") ?? "", "devig": DeVig.code])
@@ -142,8 +159,9 @@ enum Link {
         pairingFailures = 0
         code = nil
         let t = UUID().uuidString
-        tokens.insert(t)
-        UserDefaults.standard.set(Array(tokens), forKey: "link_tokens")
+        var next = tokens; next.insert(t)
+        guard persistTokens(next) else { return (500, ["error": "storage unavailable"]) }
+        tokens = next
         if root?.sheet.isHidden == false { root?.sheet.close() }
         root?.toast("iPhone linked")
         return (200, ["token": t])

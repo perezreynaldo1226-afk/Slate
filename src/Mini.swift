@@ -25,7 +25,7 @@ final class MiniPlayer: NSObject, NSWindowDelegate {
         player = p
         p.isMuted = SelfTest.on
         p.currentItem?.preferredPeakBitRate = 0
-        p?.currentItem?.preferredMaximumResolution = CGSize(width: 960, height: 540)
+        p.currentItem?.preferredMaximumResolution = CGSize(width: 960, height: 540)
         p.play()
 
         let scr = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)

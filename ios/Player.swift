@@ -9,7 +9,7 @@ final class VideoView: UIView {
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 }
 
-/// Player: portrait shows the video, score, your bets on this game and your picks; turn sideways for full screen.
+/// Player: portrait shows the video, score and your picks; turn sideways for full screen.
 final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UIGestureRecognizerDelegate {
     static var shared: PlayerVC?
 
@@ -48,7 +48,6 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
     private let spinner = UIActivityIndicatorView(style: .large)
     private var hideTimer: Timer?
     private var portrait: [NSLayoutConstraint] = [], landscape: [NSLayoutConstraint] = []
-    private var lastWon: [String: Int] = [:]
     private let volume = MPVolumeView(frame: CGRect(x: -200, y: -200, width: 10, height: 10))
     private var statusObs: NSKeyValueObservation?
 
@@ -76,7 +75,7 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         layout()
         gestures()
 
-        for (n, s) in [(Switcher.changed, #selector(refresh)), (Library.changed, #selector(refreshInfo)), (DeVig.changed, #selector(betsChanged)), (Images.loaded, #selector(refreshInfo))] {
+        for (n, s) in [(Switcher.changed, #selector(refresh)), (Library.changed, #selector(refreshInfo)), (Images.loaded, #selector(refreshInfo))] {
             NotificationCenter.default.addObserver(self, selector: s, name: n, object: nil)
         }
         refresh()
@@ -349,8 +348,7 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         let g = s.game
         titleL.text = g?.matchup ?? s.channel.name
         subL.text = g != nil ? s.channel.name + (Switcher.slots.count > 1 ? " · swipe sideways to flip" : "") : (Library.epg.nowTitle(s.channel) ?? s.channel.group)
-        let bets = g.map(DeVig.bets(for:)) ?? []
-        scoreBox.text = [g?.scoreLine, g?.statusText, bets.first.map { "\($0.won)/\($0.n) legs" }].compactMap { $0 }.joined(separator: "   ")
+        scoreBox.text = [g?.scoreLine, g?.statusText].compactMap { $0 }.joined(separator: "   ")
         scoreBox.isHidden = !isLandscape || g?.scoreLine == nil
         Switcher.nowPlaying()
 
@@ -370,7 +368,6 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
             if let n = nn.next { c.stack.addArrangedSubview(label("Next at \(timeText(n.start)): \(n.title)", S.font(13), S.ink2, lines: 2)) }
             belowStack.addArrangedSubview(c)
         }
-        for b in bets { belowStack.addArrangedSubview(BetCard(b)) }
 
         belowStack.addArrangedSubview(section("Your picks · \(Switcher.slots.count) of \(Switcher.max)"))
         belowStack.addArrangedSubview(picksRow())
@@ -431,17 +428,6 @@ final class PlayerVC: UIViewController, AVPictureInPictureControllerDelegate, UI
         let nav = UINavigationController(rootViewController: vc)
         vc.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         present(nav, animated: true)
-    }
-
-    /// A bet leg hit → solid haptic thump.
-    @objc private func betsChanged() {
-        var hit = false
-        for b in DeVig.bets {
-            if let w = lastWon[b.id], b.won > w { hit = true }
-            lastWon[b.id] = b.won
-        }
-        if hit { Haptic.thump(); if viewIfLoaded?.window != nil { flash("✓ Leg hit") } }
-        refreshInfo()
     }
 }
 

@@ -1,7 +1,7 @@
 import AppKit
 import AVFoundation
 
-/// `DeVigTV --selftest`: times how fast channels open (cold, warm, multiview) without touching the keyboard
+/// `Slate --selftest`: times how fast channels open (cold, warm, multiview) without touching the keyboard
 /// or taking focus, logs the numbers, and quits. Never logs stream links.
 enum SelfTest {
     static var on: Bool { CommandLine.arguments.contains("--selftest") || shots }
@@ -38,27 +38,6 @@ enum SelfTest {
             root.palette.type("espn"); await snap("palette-espn")
             root.palette.close()
             root.setMode(.sports)
-            // DeVig: a made-up feed on tonight's live games (no network, nothing real)
-            let lg = Library.games.filter { $0.live(nowMs()) && !$0.replay && $0.match != nil }
-            if lg.count >= 2 {
-                let a = lg[0].match!, b = lg[1].match!
-                func fg(_ k: String, _ m: Scores.Match) -> [String: Any] {
-                    ["key": k, "sport": "NBA", "away": m.away.name, "home": m.home.name, "as": Int(m.away.score) ?? 0, "hs": Int(m.home.score) ?? 0, "state": "in", "detail": m.detail, "mine": 2]
-                }
-                let feed: [String: Any] = ["games": [fg("t:1", a), fg("t:2", b)], "bets": [
-                    ["id": "p:1", "label": "3-leg parlay", "stake": 10, "pays": 58.4, "n": 3, "won": 1, "lost": 0, "legs": [
-                        ["label": "\(a.home.name) to win", "kind": "game", "game": "t:1", "state": "live", "note": "down 6"],
-                        ["label": "Over 221.5 total", "kind": "total", "game": "t:1", "state": "won", "note": "hit"],
-                        ["label": "\(b.away.name) +4.5", "kind": "spread", "game": "t:2", "state": "live", "note": "covering by 10"]]],
-                    ["id": "b:2", "label": "\(b.home.name) ML · DraftKings", "stake": 25, "pays": 47.5, "n": 1, "won": 0, "lost": 0, "legs": [
-                        ["label": "\(b.home.name) to win", "kind": "game", "game": "t:2", "state": "live", "note": "down 14"]]],
-                    ["id": "b:3", "label": "\(a.away.name) +3.5 · FanDuel", "stake": 20, "pays": 38.2, "n": 1, "won": 1, "lost": 0, "done": "won", "legs": [
-                        ["label": "\(a.away.name) +3.5", "kind": "spread", "game": "t:1", "state": "won", "note": "covered"]]]]]
-                if let d = try? JSONSerialization.data(withJSONObject: feed) { DeVig.inject(d) }
-                root.show(.tonight); await snap("bets-tonight")
-                root.showBets(); await snap("bets")
-                root.betsView.close()
-            }
             // hover scrub on the first live card
             root.show(.tonight)
             _ = root.tonight.testHover(nil)
@@ -181,7 +160,7 @@ enum SelfTest {
             try? await Task.sleep(nanoseconds: 10_000_000_000)
             if let w = root.window?.windowNumber {
                 let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-                p.arguments = ["-x", "-o", "-l", "\(w)", NSTemporaryDirectory() + "devig-selftest.png"]
+                p.arguments = ["-x", "-o", "-l", "\(w)", NSTemporaryDirectory() + "slate-selftest.png"]
                 try? p.run(); p.waitUntilExit()
             }
             var ru = rusage(); getrusage(RUSAGE_SELF, &ru)
@@ -193,7 +172,7 @@ enum SelfTest {
     private static func log(_ s: String) { out.append(s); NSLog("selftest %@", s) }
     private static func finish(_ s: String) {
         log(s)
-        let path = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Application Support/DeVigTV/selftest.txt")
+        let path = Playlist.dir.appendingPathComponent("selftest.txt").path
         try? out.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
         Pool.drain()
         NSApp.terminate(nil)

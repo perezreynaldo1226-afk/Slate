@@ -51,7 +51,7 @@ enum Frames {
     }
 }
 
-/// Live scores and DeVig alerts wait as long as the stream is behind, so nothing spoils a play you haven't seen.
+/// Live scores wait as long as the stream is behind, so nothing spoils a play you haven't seen.
 enum Spoilers {
     static var delay: Double {
         get { UserDefaults.standard.object(forKey: "spoiler_delay") as? Double ?? 30 }
@@ -60,21 +60,6 @@ enum Spoilers {
     static let choices: [Double] = [0, 15, 30, 45, 60]
     static func next() { delay = choices[((choices.firstIndex(of: delay) ?? 2) + 1) % choices.count] }
     static var label: String { delay == 0 ? "Spoiler delay: off" : "Spoiler delay: \(Int(delay)) s (scores wait for the stream)" }
-}
-
-/// No alerts at night, except for a bet that's still going.
-enum Quiet {
-    static var on: Bool {
-        get { UserDefaults.standard.object(forKey: "quiet_hours") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "quiet_hours") }
-    }
-    static let from = 23, to = 8
-    static var now: Bool {
-        guard on else { return false }
-        let h = Calendar.current.component(.hour, from: Date())
-        return h >= from || h < to
-    }
-    static var label: String { "Quiet hours 11 PM – 8 AM: " + (on ? "on (live bets still alert)" : "off") }
 }
 
 /// Which channel you pick for a team, so the next game of theirs opens there.
@@ -157,9 +142,7 @@ struct Press {
     var active: Bool { Date() < until }
 }
 
-/// Your playlist link, guide link and DeVig code live in the Mac Keychain, not the settings file.
-/// Anything left in the old settings file moves over the first time it's read.
-/// Saved links and codes (playlist, guide, DeVig). Kept in a private file only your Mac user can read (0600, in
+/// Saved links (playlist, guide). Kept in a private file only your Mac user can read (0600, in
 /// Application Support next to the playlist cache, which already holds the same links). Not the Keychain: for an app
 /// without a paid Apple team, the Keychain ties each item to the exact build and asks for your password after every update.
 enum Secrets {
@@ -170,7 +153,7 @@ enum Secrets {
         if let d = try? Data(contentsOf: file), let j = try? JSONSerialization.jsonObject(with: d) as? [String: String] { return j }
         // First run after the move: bring over anything still in the Keychain or UserDefaults, once.
         var s: [String: String] = [:]
-        for k in ["playlist_url", "epg_url", "devig_code"] {
+        for k in ["playlist_url", "epg_url"] {
             var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Slate",
                                     kSecAttrAccount as String: k, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
             var out: CFTypeRef?
@@ -346,4 +329,21 @@ final class LivePill: NSView {
     }
     override func mouseDown(with e: NSEvent) { onClick?() }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
+
+/// One-time move of the Mac settings from the app's bundle id before Slate (the data folder moves in Playlist.dir),
+/// so favorites, layout and paired phones keep working.
+enum Legacy {
+    private static let bundle = "com.rey.devigtv.mac"
+
+    static func moveSettings() {
+        let d = UserDefaults.standard
+        guard d.object(forKey: "legacy_moved") == nil else { return }
+        if let old = d.persistentDomain(forName: bundle) {
+            for (k, v) in old where d.object(forKey: k) == nil {
+                d.set(v, forKey: k.replacingOccurrences(of: "DeVigMain", with: "SlateMain"))
+            }
+        }
+        d.set(true, forKey: "legacy_moved")
+    }
 }

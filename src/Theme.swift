@@ -7,7 +7,7 @@ extension NSColor {
     }
 }
 
-/// Same colours as DeVig TV on the Onn (Home.java / Ui.java).
+/// Slate's colours.
 enum T {
     static let page = NSColor(argb: 0xFF0A0D13)
     static let card = NSColor(argb: 0xFF141A24)

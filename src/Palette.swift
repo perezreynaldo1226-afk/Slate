@@ -225,7 +225,6 @@ final class PaletteView: NSView, NSTextFieldDelegate {
             a.insert(.action("Watch multiview (\(n))", "square.grid.2x2", "⌘4") { root.watchSlots() }, at: 0)
             a.append(.action("Clear multiview", "xmark.square", nil) { for i in 0..<4 { root.setSlot(i, nil) }; root.toast("Multiview cleared") })
         }
-        if !DeVig.open.isEmpty { a.insert(.action("My bets (\(DeVig.open.count))", "dollarsign.circle", "⌘B") { root.showBets() }, at: 0) }
         if !root.player.isHidden { a.insert(.action("Pop out this screen (picture in picture)", "pip.enter", "⌘⇧P") { root.player.popOut() }, at: 0) }
         if MiniPlayer.shared.isOn { a.insert(.action("Close the mini player", "pip.exit", nil) { MiniPlayer.shared.stop() }, at: 0) }
         a += [

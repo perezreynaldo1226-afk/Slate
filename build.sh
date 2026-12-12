@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Slate.app (Mac; was DeVig TV). Video is Apple's AVFoundation (hardware decode, native on Apple Silicon): no VLC or other installs.
+# Builds Slate.app (Mac). Video is Apple's AVFoundation (hardware decode, native on Apple Silicon): no VLC or other installs.
 set -e
 cd "$(dirname "$0")"
 APP="build/Slate.app"

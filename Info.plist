@@ -9,7 +9,7 @@
 	<key>CFBundleIconFile</key>
 	<string>Slate</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.rey.devigtv.mac</string>
+	<string>app.slate.mac</string>
 	<key>CFBundleName</key>
 	<string>Slate</string>
 	<key>CFBundlePackageType</key>

@@ -42,8 +42,6 @@ final class Sidebar: NSView {
         let now = nowMs(), g = Library.games.filter { !$0.replay }
         let slots = root.slots.compactMap { $0 }.count
         var watch = slots > 0 ? [Row(id: "watch", title: "Multiview", icon: "rectangle.split.2x2", badge: "\(slots)", live: false)] : []
-        // only there while a bet is open, so it never clutters a quiet night
-        if !DeVig.open.isEmpty { watch.append(Row(id: "bets", title: "My bets", icon: "dollarsign.circle", badge: "\(DeVig.open.count)", live: DeVig.anyLive)) }
         if root.mode == .tv {
             return [Row(id: "channels", title: "Channels", icon: "tv", badge: Playlist.channels.isEmpty ? "" : "\(Playlist.channels.count)", live: false),
                     Row(id: "guide", title: "Guide", icon: "list.bullet.rectangle", badge: "", live: false)] + watch
@@ -65,7 +63,6 @@ final class Sidebar: NSView {
     }
 
     private func selected(_ id: String) -> Bool {
-        if root.betsView.isOpen { return id == "bets" }
         switch root.screen {
         case .tonight: return root.sport == nil ? id == "tonight" : id == "sport:" + root.sport!
         case .upcoming: return id == "upcoming"
@@ -161,7 +158,6 @@ final class Sidebar: NSView {
         case "channels": root.show(.channels)
         case "guide": root.show(.guide)
         case "watch": root.watchSlots()
-        case "bets": root.showBets()
         default: if r.id.hasPrefix("sport:") { root.sport = String(r.id.dropFirst(6)); root.show(.tonight) }
         }
     }

@@ -1,6 +1,6 @@
 import AppKit
 
-/// The player. Up to 4 tiles: 1 big + the rest stacked on the right (same as DeVig TV on the Onn);
+/// The player. Up to 4 tiles: 1 big + the rest stacked on the right;
 /// the big one is the one you hear, and moving to another makes it big. E toggles even 2×2.
 final class MultiView: NSView {
     weak var root: Root!

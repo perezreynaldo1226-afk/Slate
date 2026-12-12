@@ -14,9 +14,9 @@ final class TonightVC: PageVC {
         super.viewDidLoad()
         preview.isMuted = true
         let r = UIRefreshControl(); r.tintColor = S.dim
-        r.addAction(UIAction { [weak r] _ in Library.reloadPlaylist(); DeVig.poll(); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { r?.endRefreshing() } }, for: .valueChanged)
+        r.addAction(UIAction { [weak r] _ in Library.reloadPlaylist(); DispatchQueue.main.asyncAfter(deadline: .now() + 1) { r?.endRefreshing() } }, for: .valueChanged)
         scroll.refreshControl = r
-        for n in [Library.changed, Switcher.changed, DeVig.changed, Images.loaded, Favorites.changed] {
+        for n in [Library.changed, Switcher.changed, Images.loaded, Favorites.changed] {
             NotificationCenter.default.addObserver(self, selector: #selector(soon), name: n, object: nil)
         }
         build()
@@ -106,11 +106,8 @@ final class TonightVC: PageVC {
         let status = label(g.statusText, S.font(13, .semibold), .white)
         let teams = label(g.matchup, S.font(22, .bold), .white, lines: 2)
         let score = label(g.scoreLine ?? (g.channels.first?.name ?? ""), S.mono(17, .bold), S.ink2)
-        let bets = DeVig.bets(for: g)
-        let betLine = label(bets.isEmpty ? "" : "\(bets.count) bet\(bets.count == 1 ? "" : "s") on this · " + bets.map { "\($0.won)/\($0.n)" }.joined(separator: ", "), S.font(13, .semibold), S.amber)
-        betLine.isHidden = bets.isEmpty
         let plus = addButton(g)
-        let info = vstack([hstack([liveTag, status, UIView()], 8), teams, score, betLine], 4)
+        let info = vstack([hstack([liveTag, status, UIView()], 8), teams, score], 4)
         info.isUserInteractionEnabled = false
         info.translatesAutoresizingMaskIntoConstraints = false; card.addSubview(info)
         plus.translatesAutoresizingMaskIntoConstraints = false; card.addSubview(plus)
@@ -173,9 +170,7 @@ final class TonightVC: PageVC {
         let isLive = g.live(nowMs())
         let title = label(g.matchup, S.font(16, .semibold), lines: 1)
         let sub = label([g.scoreLine, isLive ? g.statusText : timeText(g.kickoff), g.channels.first?.name].compactMap { $0 }.joined(separator: " · "), S.font(13), isLive ? S.ink2 : S.dim)
-        let bets = DeVig.bets(for: g)
         var right: [UIView] = []
-        if !bets.isEmpty { right.append(pill("\(bets.count) BET\(bets.count == 1 ? "" : "S")", fg: S.amber, bg: UIColor(argb: 0x33FFB547))) }
         if isLive && Scores.close(g) { right.append(pill("CLOSE", fg: .white, bg: S.live)) }
         let body = hstack([logos, vstack([title, sub], 2), UIView()] + right, 12)
         let b = RowButton(body, insets: UIEdgeInsets(top: 10, left: 12, bottom: 10, right: 52))

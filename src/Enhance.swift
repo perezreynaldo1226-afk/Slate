@@ -41,16 +41,14 @@ enum Enhance {
 }
 
 /// One line per channel with the feed's real size and frame rate (names only, never links), so we know
-/// which channels Enhance can help. ~/Library/Application Support/DeVigTV/feeds.txt
+/// which channels Enhance can help. ~/Library/Application Support/Slate/feeds.txt
 enum FeedLog {
     private static var seen = Set<String>()
     static func note(_ name: String, _ w: Int, _ h: Int, _ fps: Int) {
         let key = "\(name)|\(w)x\(h)|\(fps)"
         guard w > 0, fps > 0, !seen.contains(key) else { return }
         seen.insert(key)
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DeVigTV")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("feeds.txt")
+        let url = Playlist.dir.appendingPathComponent("feeds.txt")
         let help = (w <= 1280 ? "sharpen" : "") + (fps <= 31 && w <= 1280 ? (w <= 1280 ? "+smooth" : "smooth") : "")
         let line = String(format: "%@  %@  %dx%d  %d fps  %@\n", ISO8601DateFormatter().string(from: Date()), name, w, h, fps, help.isEmpty ? "already full quality" : "enhance: " + help)
         if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
@@ -470,13 +468,12 @@ final class Enhancer: NSObject {
 
 /// `Slate --enhancetest`: plays Apple's public HLS test stream (not the provider, so it uses none of the plan's
 /// streams) muted and off screen, runs Enhance on it for 25 s, logs speed and CPU, saves a plain-vs-enhanced
-/// crop to the temp folder, then quits. ~/Library/Application Support/DeVigTV/enhancetest.txt
+/// crop to the temp folder, then quits. ~/Library/Application Support/Slate/enhancetest.txt
 enum EnhanceTest {
     static var on: Bool { CommandLine.arguments.contains("--enhancetest") }
 
     static func run() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DeVigTV")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = Playlist.dir
         var lines: [String] = []
         func log(_ s: String) { NSLog("enhancetest %@", s); lines.append(s) }
         func finish() {

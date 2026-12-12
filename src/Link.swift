@@ -8,7 +8,7 @@ import Network
 ///   GET  /hello                   {app, kind, v, open}
 ///   POST /pair      {}            shows a code on this Mac for 2 minutes
 ///   POST /pair      {code}        → {token}
-///   GET  /setup                   {playlist, epg, devig}            (token)
+///   GET  /setup                   {playlist, epg}                   (token)
 ///   GET  /now                     {open, focus, playing:[{name,url}]} (token)
 ///   POST /play      {url, name}   plays it on the big tile          (token)
 ///   POST /remote    {cmd, n?}     next | prev | focus | mute | pause | close (token)
@@ -89,7 +89,7 @@ enum Link {
             UserDefaults.standard.set(Array(tokens), forKey: "link_tokens")
             return (200, ["ok": true])
         case ("GET", "/setup"):
-            return (200, ["playlist": Playlist.link ?? "", "epg": Secrets.get("epg_url") ?? "", "devig": DeVig.code])
+            return (200, ["playlist": Playlist.link ?? "", "epg": Secrets.get("epg_url") ?? ""])
         case ("GET", "/now"):
             let list = open ? player.channels.map { ["name": $0.name, "url": $0.url] } : []
             return (200, ["open": open, "focus": player.focus, "playing": list, "connections": Pool.open, "connectionLimit": Pool.limit])

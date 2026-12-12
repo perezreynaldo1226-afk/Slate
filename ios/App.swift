@@ -7,10 +7,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
         try? AVAudioSession.sharedInstance().setActive(true)
         Switcher.setup()
-        if Demo.on { Demo.load() } else {
-            if Playlist.link != nil { Library.start(file: nil) }
-            DeVig.start()
-        }
+        if Demo.on { Demo.load() } else if Playlist.link != nil { Library.start(file: nil) }
         if MacLink.paired { MacLink.start() }
         Live.start()
         return true
@@ -33,7 +30,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window = w
     }
     func sceneDidEnterBackground(_ scene: UIScene) { Switcher.enteredBackground(pip: PlayerVC.shared?.pipActive ?? false) }
-    func sceneWillEnterForeground(_ scene: UIScene) { Switcher.enteredForeground(); if !Demo.on { DeVig.start() } }
+    func sceneWillEnterForeground(_ scene: UIScene) { Switcher.enteredForeground() }
 
     static func showTabs() {
         guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first }).first else { return }
@@ -53,10 +50,10 @@ final class Tabs: UITabBarController {
             return n
         }
         viewControllers = [nav(TonightVC(), "Tonight", "sportscourt"), nav(ChannelsVC(), "Channels", "square.grid.2x2"),
-                           nav(BetsVC(), "Bets", "ticket"), nav(MoreVC(), "More", "ellipsis.circle")]
+                           nav(MoreVC(), "More", "ellipsis.circle")]
         let a = UITabBarAppearance(); a.configureWithDefaultBackground(); a.backgroundColor = S.bg.withAlphaComponent(0.85)
         tabBar.standardAppearance = a; tabBar.scrollEdgeAppearance = a
-        selectedIndex = min(Prefs.tab, 3)
+        selectedIndex = min(Prefs.tab, 2)
         delegate = self
         view.addSubview(MiniBar.shared)
         MiniBar.shared.attach(above: tabBar, in: view)

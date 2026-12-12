@@ -19,11 +19,14 @@ enum Playlist {
     static var channels: [Channel] = []
     static var groups: [(name: String, channels: [Channel])] = []
     static var epgUrl: String?
-    static let ua = "Mozilla/5.0 (Macintosh) DeVigTV/1.0"
+    static let ua = "Mozilla/5.0 (Macintosh) Slate/1.0"
 
     static let dir: URL = {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DeVigTV", isDirectory: true)
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let d = base.appendingPathComponent("Slate", isDirectory: true)
+        // one-time move from the folder's name before Slate, so saved links and caches carry over
+        let old = base.appendingPathComponent("DeVigTV", isDirectory: true)
+        if FileManager.default.fileExists(atPath: old.path), !FileManager.default.fileExists(atPath: d.path) { try? FileManager.default.moveItem(at: old, to: d) }
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()

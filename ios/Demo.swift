@@ -1,7 +1,7 @@
 import UIKit
 
 /// Screenshot mode for the README: made-up teams, free test video, no real logos or links.
-/// Launch with `-demo tonight|player|channels|bets|more|setup|pick` (the CI screenshot job does this in the simulator).
+/// Launch with `-demo tonight|player|channels|more|setup|pick` (the CI screenshot job does this in the simulator).
 enum Demo {
     static let screen: String? = {
         let a = ProcessInfo.processInfo.arguments
@@ -45,31 +45,13 @@ enum Demo {
                                    state: live ? "in" : "pre", detail: live ? d.detail : "", start: start)
             return g
         }
-
-        let feed = """
-        {"games":[
-          {"key":"g1","sport":"basketball","away":"Harbor City Hawks","home":"Ridgeline Bears","as":88,"hs":91,"state":"in","detail":"4th · 3:12","mine":2},
-          {"key":"g2","sport":"football","away":"Coastal Pilots","home":"Iron Valley Miners","as":17,"hs":20,"state":"in","detail":"3rd · 8:40","mine":1},
-          {"key":"g4","sport":"rugby","away":"Summit Peaks","home":"Bayview Tides","as":24,"hs":19,"state":"in","detail":"2nd half · 61'","mine":1}],
-         "bets":[
-          {"id":"b1","label":"3-leg parlay","stake":10,"pays":64.5,"n":3,"won":1,"lost":0,"legs":[
-            {"label":"Ridgeline Bears ML","kind":"ml","game":"g1","state":"live","note":"Up 3 · 4th"},
-            {"label":"Summit Peaks -2.5","kind":"spread","game":"g4","state":"won","note":"Covered"},
-            {"label":"Iron Valley Miners +3.5","kind":"spread","game":"g2","state":"live","note":"Up 3 · 3rd"}]},
-          {"id":"b2","label":"R. Bears guard over 24.5 pts","stake":5,"pays":9.6,"n":1,"won":0,"lost":0,"legs":[
-            {"label":"Over 24.5 points","kind":"prop","game":"g1","state":"live","note":"22 now","who":"#7 Guard","unit":"pts","strike":24.5,"now":22}]},
-          {"id":"b3","label":"Northgate FC to win","stake":10,"pays":31,"n":1,"won":0,"lost":1,"done":"lost","legs":[
-            {"label":"Northgate FC ML","kind":"ml","game":"g3","state":"lost","note":"Final 0–2"}]}]}
-        """
-        DeVig.loadDemo(Data(feed.utf8))
     }
 
     static func go(_ tabs: Tabs) {
         Prefs.previews = true
         switch screen {
         case "channels": tabs.selectedIndex = 1
-        case "bets": tabs.selectedIndex = 2
-        case "more": tabs.selectedIndex = 3
+        case "more": tabs.selectedIndex = 2
         case "player":
             tabs.selectedIndex = 0
             let gs = Library.games

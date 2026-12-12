@@ -12,7 +12,6 @@ final class Root: NSView {
     let player = MultiView(frame: .zero)
     let sheet = SheetView(frame: .zero)
     let palette = PaletteView(frame: .zero)
-    let betsView = BetsView(frame: .zero)
     private(set) var screen = Screen.tonight
     var sport: String?
     var mode: Mode { screen == .channels || screen == .guide ? .tv : .sports }
@@ -34,11 +33,6 @@ final class Root: NSView {
         sidebar.root = self
         addSubview(sidebar)
         for v in [tonight, channels, guide] as [Canvas] { v.root = self; v.autoresizingMask = [.width, .height]; v.isHidden = true; addSubview(v) }
-        betsView.root = self
-        betsView.autoresizingMask = [.width, .height]
-        betsView.isHidden = true
-        addSubview(betsView)
-        betsView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: betsView))
         player.root = self
         player.autoresizingMask = [.width, .height]
         player.isHidden = true
@@ -76,18 +70,17 @@ final class Root: NSView {
         super.layout()
         sidebar.frame = NSRect(x: 0, y: 0, width: S.sidebarW, height: bounds.height)
         let content = NSRect(x: S.sidebarW, y: 0, width: bounds.width - S.sidebarW, height: bounds.height)
-        for v in [tonight, channels, guide, betsView] as [NSView] { v.frame = content }
+        for v in [tonight, channels, guide] as [NSView] { v.frame = content }
         for v in [player, sheet, palette] as [NSView] { v.frame = bounds }
     }
 
-    var current: NSView { !player.isHidden ? player : betsView.isOpen ? betsView : view(screen) }
+    var current: NSView { !player.isHidden ? player : view(screen) }
     private func view(_ s: Screen) -> Canvas { s == .tonight || s == .upcoming ? tonight : s == .channels ? channels : guide }
 
     func refocus() { window?.makeFirstResponder(current) }
 
     func show(_ s: Screen) {
         if !player.isHidden { closePlayer(record: false) }
-        betsView.isHidden = true
         if s != screen { history.append(screen); if history.count > 10 { history.removeFirst() } }
         let old = view(screen)
         screen = s
@@ -176,24 +169,14 @@ final class Root: NSView {
         player.restoreChrome()
         player.isHidden = true
         sidebar.isHidden = false
-        for v in [tonight, channels, guide] as [Canvas] { v.isHidden = betsView.isOpen || v !== view(screen) }
-        if !betsView.isOpen { view(screen).shown() }
+        for v in [tonight, channels, guide] as [Canvas] { v.isHidden = v !== view(screen) }
+        view(screen).shown()
         refocus()
     }
 
     func setMode(_ m: Mode) {
         guard m != mode || !player.isHidden else { return }
         show(lastOf[m] ?? (m == .sports ? .tonight : .channels))
-    }
-
-    /// My bets from DeVig (read-only): a page of its own, like Tonight. Esc goes back to where you were.
-    func showBets() {
-        palette.close(refocus: false); sheet.isHidden = true
-        if !player.isHidden { closePlayer(record: false) }
-        if betsView.isOpen { refocus(); return }
-        view(screen).isHidden = true; view(screen).hidden()
-        betsView.open()
-        sidebar.needsDisplay = true
     }
 
     /// ⌘K: jump to anything. Pressing it again closes it.
@@ -268,13 +251,11 @@ final class Root: NSView {
                 self.toast(self.player.even ? "Multiview: even 2×2" : "Multiview: 1 big + 3")
             },
             .init(title: "Move to the next display (TV)") { (NSApp.delegate as? AppDelegate)?.nextDisplay() },
-            .init(title: DeVig.linked ? "DeVig: linked · change TV code" : "Link DeVig (TV code from your phone)") { [weak self] in self?.askDeVigCode() },
             .init(title: StatusBar.shared.enabled ? "Scores in the menu bar: on" : "Scores in the menu bar: off") { [weak self] in
                 StatusBar.shared.enabled.toggle()
                 self?.toast(StatusBar.shared.enabled ? "Scores in the menu bar" : "Menu bar scores hidden")
             },
             .init(title: Spoilers.label) { [weak self] in Spoilers.next(); self?.settings() },
-            .init(title: Quiet.label) { [weak self] in Quiet.on.toggle(); self?.settings() },
             .init(title: Enhance.label) { [weak self] in
                 if Enhance.supported { Enhance.next() }; self?.settings()
             },
@@ -291,23 +272,6 @@ final class Root: NSView {
             },
         ]
         sheet.open("Settings", "\(n) channels  ·  guide \(guideOn ? "on" : "off")", items)
-    }
-
-    /// The TV code from DeVig on the phone (Profile → TV). Read-only access to open bets; kept on this Mac.
-    func askDeVigCode() {
-        let a = NSAlert()
-        a.messageText = "Link DeVig"
-        a.informativeText = "Type the TV code from DeVig on your phone (Profile → TV). Slate only reads your open bets and the games they're in. Leave empty to unlink."
-        let f = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        f.placeholderString = "TV code"
-        a.accessoryView = f
-        a.addButton(withTitle: "Link")
-        a.addButton(withTitle: "Cancel")
-        a.window.initialFirstResponder = f
-        guard a.runModal() == .alertFirstButtonReturn else { refocus(); return }
-        DeVig.code = f.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        toast(DeVig.linked ? "Linking DeVig…" : "DeVig unlinked")
-        refocus()
     }
 
     /// Links are typed/pasted here on the Mac and kept only in this app's settings.

@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 1000, height: 600)
         window.collectionBehavior = [.fullScreenPrimary]
         window.delegate = self
-        window.setFrameAutosaveName("DeVigMain")
+        window.setFrameAutosaveName("SlateMain")
         if window.frame.width < 960 { window.setContentSize(NSSize(width: 1280, height: 720)); window.center() }
         if SelfTest.on { window.orderBack(nil) } else {
             window.makeKeyAndOrderFront(nil)
@@ -33,17 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let args = CommandLine.arguments
         let file = args.firstIndex(of: "--playlist-file").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
         Library.start(file: file)
-        DeVig.start()
         if !SelfTest.on { Link.start(root) }
         MediaKeys.start(root.player)
         Loudness.player = root.player
         if !SelfTest.on { Loudness.start() }
         if !SelfTest.on {
             StatusBar.shared.start(root)
-            DeVig.setUpAlerts()
-        }
-        NotificationCenter.default.addObserver(forName: DeVig.changed, object: nil, queue: .main) { [weak self] _ in
-            self?.root.sidebar.needsDisplay = true; self?.root.tonight.needsDisplay = true
         }
         if SelfTest.shots { SelfTest.runShots(root) } else if SelfTest.on { SelfTest.run(root) }
         if file == nil && Playlist.link == nil {
@@ -89,7 +84,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             .separator(),
             item("Search", #selector(search), "k"),
             item("Watch Multiview", #selector(watch), "4"),
-            item("My Bets", #selector(bets), "b"),
             item("Back", #selector(goBack), "["),
         ])
         sub("Player", [
@@ -122,7 +116,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func addScreen() { if !player.isHidden { player.addScreen() } }
     @objc func removeScreen() { if !player.isHidden { player.removeFocused() } }
     @objc func toggleEven() { player.toggleEven() }
-    @objc func bets() { root.showBets() }
     @objc func zoomIn() { root.zoom += 0.05 }
     @objc func zoomOut() { root.zoom -= 0.05 }
     @objc func zoomReset() { root.zoom = Root.defaultZoom }
@@ -148,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
+Legacy.moveSettings()   // before anything reads a setting
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 let delegate = AppDelegate()

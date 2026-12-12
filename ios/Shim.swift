@@ -16,7 +16,7 @@ enum Spoilers {
     static var label: String { delay == 0 ? "Off" : "\(Int(delay)) s" }
 }
 
-/// Links and the DeVig code, kept in the iPhone's Keychain (entered on the setup screen, never printed).
+/// Links, kept in the iPhone's Keychain (entered on the setup screen, never printed).
 enum Secrets {
     private static var cache: [String: String] = [:]
     private static let service = "Slate"

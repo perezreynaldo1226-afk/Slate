@@ -84,10 +84,10 @@ enum MacLink {
             if let t = j["token"] as? String { token = t; post(); done(true) } else { done(false) }
         }
     }
-    static func setup(done: @escaping (_ playlist: String?, _ epg: String?, _ devig: String?) -> Void) {
+    static func setup(done: @escaping (_ playlist: String?, _ epg: String?) -> Void) {
         call("GET", "/setup") { code, j in
             func s(_ k: String) -> String? { (j[k] as? String).flatMap { $0.isEmpty ? nil : $0 } }
-            code == 200 ? done(s("playlist"), s("epg"), s("devig")) : done(nil, nil, nil)
+            code == 200 ? done(s("playlist"), s("epg")) : done(nil, nil)
         }
     }
     static func send(_ c: Channel, done: @escaping (Bool) -> Void) { call("POST", "/play", ["url": c.url, "name": c.name]) { code, _ in done(code == 200) } }
@@ -178,10 +178,9 @@ final class PairVC: PageVC, UITextFieldDelegate {
         field.resignFirstResponder()
         guard copySetup else { head.text = "Linked with your Mac"; sub.text = "Send what you're watching to the Mac, take the Mac's game with you, or use the phone as a remote."; spinner.stopAnimating(); return }
         head.text = "Copying from your Mac…"
-        MacLink.setup { [weak self] p, e, d in
+        MacLink.setup { [weak self] p, e in
             guard let self else { return }
             guard let p else { self.head.text = "Your Mac has no TV service yet"; self.sub.text = "Add it on the Mac first, or go back and type it here."; return }
-            if let d, !DeVig.linked { DeVig.code = d }
             self.navigationController?.pushViewController(CheckVC(url: p, guide: e, fromSettings: self.navigationController?.viewControllers.first is MoreVC), animated: true)
         }
     }

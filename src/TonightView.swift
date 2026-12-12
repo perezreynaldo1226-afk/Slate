@@ -406,30 +406,11 @@ final class TonightView: Canvas {
         else if g.replay { label("REPLAY", S.ink, NSColor.black.withAlphaComponent(0.55), at: NSPoint(x: t.minX + 8, y: t.minY + 8), size: 10) }
         else { label(Fmt.ampm(g.kickoff), S.ink, NSColor.black.withAlphaComponent(0.55), at: NSPoint(x: t.minX + 8, y: t.minY + 8), size: 10) }
         if Scores.close(g) { label("CLOSE", S.bg, S.amber, at: NSPoint(x: t.maxX - 60, y: t.minY + 8), size: 10) }
-        betRibbon(g, t)
         text(scoreLine(g), S.num(13, .semibold), tick(g, S.ink).0, NSRect(x: r.minX + 2, y: t.maxY + 10, width: r.width - 4, height: 17))
         let ch = g.channels.first.map { "  ·  " + $0.name } ?? ""
         let d = (g.live(now) && !g.replay) ? detail(g, now) : (g.sport == g.league || g.league.isEmpty ? Sidebar.sportName(g.sport) : g.league)
         text(d + ch, S.f(12), g.live(now) && !g.replay && g.match?.live == true ? S.live.blended(withFraction: 0.3, of: .white)! : S.dim,
              NSRect(x: r.minX + 2, y: t.maxY + 30, width: r.width - 4, height: 16))
-    }
-
-    /// Your DeVig legs on this game: a thin amber band along the bottom of the picture, "$ 2 legs · 1 hit".
-    private func betRibbon(_ g: Game, _ t: NSRect) {
-        let legs = DeVig.legs(for: g)
-        guard !legs.isEmpty else { return }
-        let won = legs.filter { $0.state == "won" }.count, lost = legs.filter { $0.state == "lost" }.count
-        var s = legs.count == 1 ? legs[0].label : "\(legs.count) legs"
-        if legs.count == 1, let n = legs[0].note, !n.isEmpty, n != "?" { s += " · " + n }
-        else if legs.count > 1 { s += won + lost > 0 ? " · \(won) hit" + (lost > 0 ? ", \(lost) out" : "") : "" }
-        let band = NSRect(x: t.minX, y: t.maxY - 24, width: t.width, height: 24)
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(roundedRect: t, xRadius: 10, yRadius: 10).addClip()
-        NSColor.black.withAlphaComponent(0.62).setFill(); band.fill()
-        S.amber.setFill(); NSRect(x: band.minX, y: band.maxY - 2, width: band.width, height: 2).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        sym("dollarsign.circle.fill", 11, S.amber, NSRect(x: band.minX + 8, y: band.minY + 5, width: 13, height: 13))
-        text(s, S.f(11.5, .semibold), S.ink, NSRect(x: band.minX + 26, y: band.minY + 4, width: band.width - 34, height: 15))
     }
 
     // MARK: input

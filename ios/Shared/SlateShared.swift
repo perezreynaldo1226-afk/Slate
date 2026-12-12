@@ -19,24 +19,15 @@ enum Shared {
         var awayScore: String?, homeScore: String?
         var status: String
         var live: Bool
-        var mine: Int        // DeVig legs riding on it
     }
     struct Snapshot: Codable {
         var at = Date()
         var games: [Game] = []
-        var openBets = 0, liveLegs = 0, wonLegs = 0, lostLegs = 0
-        var stake: Double = 0, pays: Double = 0
-        var devig = false
         static let empty = Snapshot()
     }
 
     static func save(_ s: Snapshot) { defaults.set(try? JSONEncoder().encode(s), forKey: "snapshot") }
     static func load() -> Snapshot { (defaults.data(forKey: "snapshot")).flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) } ?? .empty }
-    /// Lets the widget refresh bets and scores itself between app launches.
-    static var devigCode: String? {
-        get { defaults.string(forKey: "devig_code") }
-        set { defaults.set(newValue, forKey: "devig_code") }
-    }
 }
 
 #if canImport(ActivityKit)
@@ -47,7 +38,6 @@ struct SlateActivity: ActivityAttributes {
         var homeScore: String
         var status: String
         var channel: String
-        var legs: String      // "2 of 3 legs hit" or ""
     }
     var away: String
     var home: String

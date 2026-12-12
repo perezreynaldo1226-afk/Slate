@@ -1,10 +1,9 @@
 import UIKit
 
-/// Settings: playback, alerts, data, TV service, DeVig code.
+/// Settings: playback, alerts, data, TV service, Mac.
 final class MoreVC: PageVC {
     override func viewDidLoad() {
         super.viewDidLoad()
-        NotificationCenter.default.addObserver(self, selector: #selector(build), name: DeVig.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(build), name: Library.changed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(build), name: MacLink.changed, object: nil)
     }
@@ -29,11 +28,6 @@ final class MoreVC: PageVC {
             },
             value("Reload channels and guide", Library.status.isEmpty ? "Pulls the latest list from your provider" : Library.status, "") {
                 Library.reloadPlaylist(); Library.loadGuide(); Haptic.tick()
-            }])
-
-        group("DeVig", [
-            value(DeVig.linked ? "TV code linked" : "Link with DeVig", DeVig.linked ? (DeVig.error ?? "Bets update live") : "Shows your bets next to the games", DeVig.linked ? "Change" : "Add") { [weak self] in
-                self.map(MoreVC.askCode)
             }])
 
         group("Mac", MacLink.paired ? [
@@ -81,18 +75,6 @@ final class MoreVC: PageVC {
         let a = UIAlertController(title: on ? "Logos on" : "Logos off", message: nil, preferredStyle: .alert)
         present(a, animated: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { a.dismiss(animated: true) }
-    }
-
-    static func askCode(_ vc: UIViewController) {
-        let a = UIAlertController(title: "DeVig TV code", message: "In DeVig: Settings ▸ TV code.", preferredStyle: .alert)
-        a.addTextField { $0.placeholder = "TV code"; $0.isSecureTextEntry = true; $0.autocapitalizationType = .none; $0.autocorrectionType = .no }
-        a.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if DeVig.linked { a.addAction(UIAlertAction(title: "Unlink", style: .destructive) { _ in DeVig.code = "" }) }
-        a.addAction(UIAlertAction(title: "Save", style: .default) { _ in
-            let t = a.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
-            if !t.isEmpty { DeVig.code = t }
-        })
-        vc.present(a, animated: true)
     }
 
     private func group(_ title: String, _ rows: [UIView]) {
